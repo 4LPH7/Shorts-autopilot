@@ -103,6 +103,72 @@ Reply with ONLY this JSON:
  "scenes":[{{"title":"...","art":"...","show":"art","beats":[{{"text":"...","cam":"wide","cue":{{...}}}}]}}]}}"""
 
 
+BATCH_FROM = 240                                             # seconds: a longer video is outlined first, then written a few scenes per call
+
+
+def outline_prompt(topic, seconds, lessons=""):
+    """A long explainer's plan without the narration: the scenes, how each is pictured, and its word budget."""
+    words, n = int(seconds * WORDS_PER_SECOND["long"]), scene_count(seconds, "long")
+    return f"""You plan faceless animated explainer videos for YouTube: one calm, curious narrator over flat 2D vector illustrations, animated charts and big kinetic type. This one is a 16:9 video of about {round(seconds / 60, 1)} minutes, about {words} spoken words. Original writing only.
+Topic: {topic}
+{lessons}
+Plan it; the narration is written later, scene by scene, from this plan. Rules:
+- About {n} scenes of 10 to 25 seconds. Shape: a cold open that hooks in the first 15 seconds; three or four chapters, each explaining ONE real mechanism with concrete numbers and comparisons people can picture; a midpoint twist; an ending that pays off the opening and invites a comment. "chapter": true on the first scene of each chapter (at most 5).
+- "words" per scene: its share of the narration; the budgets add up to about {words}.
+- "purpose": what that scene's narration says, specifically (the fact, the number, the turn), one sentence.
+- "art": what the scene's illustration shows: the main subject, the setting, what moves. Never text, logos or real people's faces. Keep subjects consistent.
+- "show": "art" (the illustration, the default), "draw" (the illustration drawn on like a whiteboard: for a mechanism or a process), "type" (the narration's words large on screen: the hook, the twist, at most one scene in five), "chart" (a bar chart, only for three or more real numbers, with "data":{{"title":"...","values":[3,5,9],"labels":["a","b","c"]}}). Never the same non-art show twice in a row.
+- "style": ONE drawing style and palette for every illustration.
+- Facts: only what you are confident is true. List every real-world claim in "claims" with "check": true on any you are not certain of.
+JSON rules: valid JSON only; inside strings use single quotes for quoted phrases and no line breaks.
+Reply with ONLY this JSON:
+{{"title":"accurate title under 70 characters","logline":"the one question the video answers","description":"YouTube description, 2-3 sentences","tags":["..."],"style":"...","narrator":{{"voice":"deep"}},
+ "claims":[{{"claim":"...","check":false}}],
+ "scenes":[{{"title":"...","chapter":false,"purpose":"...","words":40,"art":"...","show":"art"}}]}}"""
+
+
+def check_outline(raw, seconds):
+    """The outline as the beat writer (lf_screenplay.write_beats) takes it: narrator only, every scene with a word budget."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list) or not sc.clip(raw.get("style"), 300):
+        raise ValueError('the reply needs a "style" and a list of scenes')
+    scenes = [s for s in raw["scenes"] if isinstance(s, dict) and sc.clip(s.get("purpose"), 300)]
+    want = scene_count(seconds, "long")
+    if not want * 0.6 <= len(scenes) <= want * 1.5:
+        raise ValueError(f"the outline has {len(scenes)} usable scenes; it should have about {want}")
+    total = int(seconds * WORDS_PER_SECOND["long"])
+    budget = [max(15, int(s.get("words") or 0)) for s in scenes]
+    k = total / sum(budget)                                  # the budgets are rescaled to add up to the length asked for
+    for i, s in enumerate(scenes, 1):
+        s.update(id=f"s{i:02d}", words=max(15, round(budget[i - 1] * k)), room="void", cast=[], beats=[])
+    return {**raw, "logline": sc.clip(raw.get("logline"), 200) + " (a narrated explainer: the narrator speaks every line, there are no characters)",
+            "cast": [], "scenes": scenes}
+
+
+def write_long(topic, seconds, ask_llm, lessons, say, folder):
+    """An 8-10 minute script in pieces: the outline (one call), then the narration four scenes per call through the long
+    films' beat writer. Every finished batch is saved (folder/outline.json), so a stop resumes where it was. A scene far
+    off its word budget is written once more; then check_script judges the whole like a one-reply script."""
+    path = Path(folder) / "outline.json"
+    draft = json.loads(path.read_text(encoding="utf-8")) if path.exists() else \
+        retrying(ask_llm, outline_prompt(topic, seconds, lessons), lambda raw: check_outline(raw, seconds), "outline", say, folder)
+    save = lambda d: path.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")   # noqa: E731
+    save(draft)
+    lo, hi = word_range(seconds, "long")
+    for attempt in range(2):
+        sc.write_beats(draft, ask_llm, progress=say, save=save, debug_dir=folder)
+        try:
+            return check_script(draft, seconds, "long")
+        except ValueError as err:
+            n = sc.spoken_words(draft)
+            if attempt or lo <= n <= hi:
+                raise
+            say(f"{err}: rewriting the scenes furthest off their budget")
+            off = sorted(draft["scenes"], key=lambda s: -abs(sum(sc.words(b["text"]) for b in s["beats"]) - s["words"]))
+            for s in off[:max(1, len(off) // 4)]:
+                s["beats"] = []
+            save(draft)
+
+
 def art_prompt(sp, scenes, world):
     w, h = world
     shape = ("a vertical canvas: stack the picture top to bottom, the main subject in the middle third, nothing important in "
@@ -197,7 +263,7 @@ def chart_data(raw):
     if not isinstance(raw, dict) or not isinstance(raw.get("values"), list):
         return None
     values = [v for v in raw["values"] if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e15][:8]
-    labels = [sc.clip(x, 14) for x in (raw.get("labels") or []) if isinstance(x, (str, int, float))]
+    labels = [sc.clip(x, 24) for x in (raw.get("labels") or []) if isinstance(x, (str, int, float))]
     if len(values) < 2 or len(values) != len(raw["values"][:8]) or len(labels) < len(values) or not any(values):
         return None
     return {"title": sc.clip(raw.get("title"), 40), "values": values, "labels": labels[:len(values)]}
@@ -351,8 +417,11 @@ def write(film, ask_llm):
     if not film.screenplay.exists():
         topic = m.get("topic") or pick_topic(ask_llm, m.get("niche", ""), used_topics())
         film.update(topic=topic, title=topic)
-        sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
-                      lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
+        if m["format"] == "long" and m["target_seconds"] >= BATCH_FROM:
+            sp = write_long(topic, m["target_seconds"], ask_llm, e.drawn_lessons(), film.say, film.dir)
+        else:
+            sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
+                          lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
         sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer")
         sc.save(sp, film.screenplay)
     sp = sc.load(film.screenplay)
@@ -543,6 +612,19 @@ def self_test():
     got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
     assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]
     assert not any(e["do"] in ("card", "shot") for S in got4 for e in S["events"])
+    with tempfile.TemporaryDirectory() as tmp:          # a 5-minute script in pieces: one outline call, then the beats in batches of 4
+        line = "The armored fish ruled the ancient seas for millions of years without a single tooth in its jaws."   # 19 words
+        outline = {"title": "T", "logline": "Why?", "style": "flat", "claims": [{"claim": "c", "check": True}],
+                   "scenes": [{"title": f"S{i}", "purpose": "p", "words": 40, "art": "a fish", "show": "art"} for i in range(21)]}
+
+        def fake(prompt):
+            if "Plan it" in prompt:
+                return json.dumps(outline)
+            ids = re.search(r"script for scenes ([s\d, ]+) of", prompt).group(1).split(", ")
+            return json.dumps({"scenes": [{"id": i, "beats": [{"who": "narrator", "text": line}] * 2} for i in ids]})
+        long_sp = write_long("fish", 300, fake, "", lambda m: None, tmp)
+        assert len(long_sp["scenes"]) == 21 and sc.spoken_words(long_sp) == 42 * sc.words(line) and long_sp["scenes"][0]["facts"][0]["check"]
+        assert all(b["who"] == "narrator" for s in long_sp["scenes"] for b in s["beats"]) and (Path(tmp) / "outline.json").exists()
     with tempfile.TemporaryDirectory() as tmp:          # only the scenes that are drawings are sent to the illustrator
         asked = []
         draw_art(sp4, lambda p: asked.append(p) or "nothing", Path(tmp), WORLD["short"], lambda m: None)
