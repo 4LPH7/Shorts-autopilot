@@ -66,7 +66,8 @@ STYLE_LABELS = {"cinematic": "Cinematic photoreal", "noir": "Dark noir", "docume
 PROVIDER_LABELS = {"auto": "Automatic (any key set up, free service last)", "muapi": "MuAPI", "gemini": "Gemini",
                    "pollinations": "Pollinations (free, one picture every 45 s)"}
 LF_BG_LABELS = {"painted": "Painted backgrounds", "photo": "Photo backgrounds", "off": "Flat vector rooms"}
-MAKER_LABELS = {"footage": "Footage Shorts", "story": "Animated story Shorts", "alternate": "Alternate the two"}
+MAKER_LABELS = {"explainer": "Animated explainer Shorts", "story": "Animated story Shorts", "footage": "Footage Shorts (stock clips)",
+                "alternate": "Alternate story and footage"}
 UPLOAD_STEPS = (
     ("Open YouTube and copy the title",
      "Opens YouTube's upload page, shows the video file in Explorer and copies the title. "
@@ -581,7 +582,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         row.pack(anchor="w", pady=(0, 12))
         seconds, look = ctk.StringVar(value="30"), ctk.StringVar(value="Cartoon people")
         label(row, "Length (seconds)", 12, C["muted"]).pack(side="left")
-        option(row, seconds, ["20", "30", "45"], 80).pack(side="left", padx=(8, 20))
+        option(row, seconds, ["20", "30", "45", "65"], 80).pack(side="left", padx=(8, 20))
         label(row, "Look", 12, C["muted"]).pack(side="left")
         option(row, look, list(longform_page.STYLES), 180).pack(side="left", padx=8)
         label(frm, "Written by your Claude, voiced with Edge voices and animated with HyperFrames: a few minutes. It waits in Review "

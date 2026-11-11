@@ -4,7 +4,7 @@ No characters, no paid video or picture service. A "master prompt" suggests nich
 
     run_daily.bat --explainer-niches [hint]       -> work/explainer_niches.json, read by the Explainer page
     run_daily.bat --explainer job.json            job = {"topic", "niche", "format": "short" | "long", "seconds", "gates"}
-A Short (vertical, 30-58 s) lands in Review like every Short; a long video (16:9, 1-10 min) is a film on the Long video
+A Short (vertical, 30-70 s) lands in Review like every Short; a long video (16:9, 1-10 min) is a film on the Long video
 page, approved and uploaded from there. Either way nothing is posted until you approve it.
 
 The stages are the long-film ones (longform.py): the write stage makes the script AND the drawings (art/<scene>.svg, kept
@@ -23,8 +23,10 @@ import lf_screenplay as sc
 import longform as lf
 
 WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canvas: the frame itself, so nothing is cropped
-LENGTHS = {"short": (30, 58), "long": (60, 600)}             # seconds the app accepts
-WORDS_PER_SECOND = {"short": 2.4, "long": 2.5}               # Edge, pauses included (story Shorts and films measured)
+LENGTHS = {"short": (30, 70), "long": (60, 600)}             # seconds the app accepts
+WORDS_PER_SECOND = {"short": 2.6, "long": 2.5}               # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
+SHOWS = ("art", "draw", "type", "chart")                    # how a scene is pictured (longform/kit/art.js)
+RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
 ART_BATCH, ART_MAX = 3, 24000                                # scenes drawn per call; characters a cleaned drawing may have
 MOVES = ("bob", "drift", "swim", "sway", "spin", "pulse", "blink")
 # Dropped from a drawing: anything that runs code, loads something, carries text, or animates on its own clock (the render
@@ -67,8 +69,9 @@ def scene_count(seconds, fmt):
 
 def word_range(seconds, fmt):
     want = seconds * WORDS_PER_SECOND[fmt]
-    lo, hi = int(want * 0.75), int(want * 1.25)
-    return (max(50, lo), min(150, hi)) if fmt == "short" else (lo, hi)
+    if fmt == "short":                                   # tight: a Short has 10 seconds of slack, not minutes
+        return max(50, int(want * 0.85)), min(190, int(want * 1.15))
+    return int(want * 0.75), int(want * 1.25)
 
 
 def script_prompt(topic, seconds, fmt, lessons=""):
@@ -88,6 +91,7 @@ Rules:
 - Facts: only what you are confident is true; where experts disagree, say so ('scientists think', 'about'). List every real-world claim the script makes in "claims" and set "check": true on any you are not certain of, so a person verifies it before upload.
 - The text is read aloud: spell numbers the way they are spoken ('three hundred sixty million years'), no emoji, no stage directions, no abbreviations.
 - "art": what the scene's illustration shows, for the illustrator: the main subject, the setting, what moves (one or two sentences). Never text, logos or real people's faces. Keep subjects and setting consistent from scene to scene.
+- "show" per scene, how it is pictured: "art" (the illustration; the default), "draw" (the same illustration drawn on like a whiteboard: for a mechanism or a process), "type" (no illustration, the narration's own words large on screen: for the hook or the twist, at most a third of the scenes), "chart" (a bar chart instead of an illustration, only when the scene compares three or more real numbers: add "data":{{"title":"Bite force, newtons","values":[900,1800,7400],"labels":["Human","Lion","Fish"]}}). Never the same "show" other than "art" twice in a row; vary them so the video does not look like one picture after another.
 - "style": ONE drawing style and palette for every illustration (e.g. 'flat vector, deep teal ocean palette with warm orange accents, soft gradients, rounded shapes').
 - "cam" per beat: "wide" (the whole picture), "mid" or "close" (in on the main subject). Change it every 2 or 3 beats; close for the most surprising fact.
 - "cue" puts a fact card on screen while the beat plays, at most one per 20 seconds, kinds {list(cues)}: {{"kind":"stat","value":"3.5 m","label":"short label"}}, {{"kind":"list","title":"...","items":["...","..."]}}, {{"kind":"year","text":"360M years ago"}}, {{"kind":"stamp","text":"NO TEETH"}}, {{"kind":"quote","text":"...","who":"..."}}{extra}. Card text is shown, so digits are fine there.
@@ -96,7 +100,7 @@ JSON rules: valid JSON only; inside strings use single quotes for quoted phrases
 Reply with ONLY this JSON:
 {{"title":"accurate title under 70 characters, no exaggeration","description":"YouTube description, 1-2 sentences","tags":["..."],"style":"...","narrator":{{"voice":"warm"}},
  "claims":[{{"claim":"a real-world claim the script makes","check":false}}],
- "scenes":[{{"title":"...","art":"...","beats":[{{"text":"...","cam":"wide","cue":{{...}}}}]}}]}}"""
+ "scenes":[{{"title":"...","art":"...","show":"art","beats":[{{"text":"...","cam":"wide","cue":{{...}}}}]}}]}}"""
 
 
 def art_prompt(sp, scenes, world):
@@ -159,10 +163,14 @@ def check_script(raw, seconds, fmt):
                 beat.pop("cue", None)
             beats.append(beat)
         art = sc.clip(s.get("art"), 400)
-        if beats and not art:
+        show, data = s.get("show") if s.get("show") in SHOWS else "art", chart_data(s.get("data"))
+        if show == "chart" and not data:                                   # a chart with nothing to plot: the drawing, or the words
+            show = "art" if art else "type"
+        if beats and not art and show in ("art", "draw"):
             raise ValueError(f"scene {i} has no 'art' description for the illustrator")
         if beats:
             scenes.append({"id": f"s{len(scenes) + 1:02d}", "title": sc.clip(s.get("title"), 60) or f"Scene {len(scenes) + 1}", "art": art,
+                           "show": show, **({"data": data} if show == "chart" else {}),
                            "chapter": False, "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
     if not scenes:
         raise ValueError("no scene has any beats")
@@ -182,6 +190,26 @@ def check_script(raw, seconds, fmt):
     scenes[0]["facts"] = [{"claim": sc.clip(c.get("claim"), 160), "check": bool(c.get("check"))} for c in (raw.get("claims") or [])
                           if isinstance(c, dict) and str(c.get("claim", "")).strip()][:10]
     return sp
+
+
+def chart_data(raw):
+    """{title, values, labels} a chart scene can plot (2 to 8 numbers of zero or more, a label each), or None."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("values"), list):
+        return None
+    values = [v for v in raw["values"] if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e15][:8]
+    labels = [sc.clip(x, 14) for x in (raw.get("labels") or []) if isinstance(x, (str, int, float))]
+    if len(values) < 2 or len(values) != len(raw["values"][:8]) or len(labels) < len(values) or not any(values):
+        return None
+    return {"title": sc.clip(raw.get("title"), 40), "values": values, "labels": labels[:len(values)]}
+
+
+def rate_fix(total, lo, hi):
+    """What to multiply the voice rate by so a `total`-second video lands inside [lo, hi]: 1.0 when it already does, None
+    when no rate inside RATE_FIX would (the script itself is too long or too short)."""
+    if lo <= total <= hi:
+        return 1.0
+    fix = round(total / ((lo + hi) / 2), 3)
+    return fix if RATE_FIX[0] <= fix <= RATE_FIX[1] else None
 
 
 def parse_art(reply):
@@ -209,7 +237,7 @@ def clean_svg(svg, sid, world):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{box.group(1) if box else f"0 0 {w} {h}"}" '
            f'width="{w}" height="{h}" preserveAspectRatio="xMidYMid slice"' + (f' data-focus="{focus.group(1)}"' if focus else "") + ">" + svg[len(root):])
     if len(svg) > ART_MAX:
-        raise ValueError(f"the drawing is {len(svg)} characters after cleaning; keep it under 9000")
+        raise ValueError(f"the drawing is {len(svg)} characters after cleaning; keep it under {ART_MAX}")
     try:
         parsed = ET.fromstring(svg)
     except ET.ParseError as err:
@@ -267,7 +295,7 @@ def draw_art(sp, ask_llm, folder, world, progress=print):
     """Every scene's drawing into folder/<id>.svg, a few scenes per call; scenes already drawn are skipped (resume). A batch
     that fails twice leaves those scenes plain (never stops the film). Returns the ids left plain."""
     folder.mkdir(parents=True, exist_ok=True)
-    todo = [s for s in sp["scenes"] if not (folder / f"{s['id']}.svg").exists()]
+    todo = [s for s in sp["scenes"] if s.get("show", "art") in ("art", "draw") and not (folder / f"{s['id']}.svg").exists()]
     plain = []
     for k in range(0, len(todo), ART_BATCH):
         batch, problem = todo[k:k + ART_BATCH], ""
@@ -292,7 +320,11 @@ def draw_art(sp, ask_llm, folder, world, progress=print):
 # ---- The film ---------------------------------------------------------------------------------------
 
 def limits(fmt, seconds):
-    return {"min": 20.0, "max": 58.0} if fmt == "short" else {"min": round(seconds * 0.75), "max": round(seconds * 1.3)}
+    if fmt == "short":
+        return {"min": seconds - 5.0, "max": seconds + 5.0}
+    if seconds >= 480:                                   # an 8 to 10 minute video stays an 8 to 10 minute video
+        return {"min": 480, "max": 600}
+    return {"min": round(seconds * 0.75), "max": round(seconds * 1.3)}
 
 
 def new_film(topic, fmt="long", seconds=180, niche="", gates=False):
@@ -319,7 +351,7 @@ def write(film, ask_llm):
     if not film.screenplay.exists():
         topic = m.get("topic") or pick_topic(ask_llm, m.get("niche", ""), used_topics())
         film.update(topic=topic, title=topic)
-        sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.lessons_block(e.load_lessons(), "script")),
+        sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
                       lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
         sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer")
         sc.save(sp, film.screenplay)
@@ -332,12 +364,19 @@ def write(film, ask_llm):
                         + (f" ({len(plain)} scene(s) without a drawing)" if plain else ""))
 
 
-def attach_art(scenes, folder, world):
-    """Each planned scene gets its drawing, where the camera pushes in, and the canvas size."""
+def attach_art(scenes, folder, world, sp=None):
+    """Each planned scene gets how it is shown (sp's "show"), its drawing, where the camera pushes in, and the canvas size.
+    A scene whose drawing could not be made shows its words instead ("type"): never an empty gradient."""
+    src = {s["id"]: s for s in (sp or {}).get("scenes", [])}
     for S in scenes:
-        path = Path(folder) / f"{S['id']}.svg"
-        svg = path.read_text(encoding="utf-8") if path.exists() else plain_art(world)
-        S.update(art=svg, focus=focus_of(svg, world), world=list(world))
+        s, path = src.get(S["id"], {}), Path(folder) / f"{S['id']}.svg"
+        show = s.get("show", "art")
+        if show in ("art", "draw") and not path.exists():
+            show = "type"
+        svg = path.read_text(encoding="utf-8") if show in ("art", "draw") else plain_art(world)
+        if show in ("type", "chart"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
+            S["events"] = [e for e in S["events"] if e["do"] not in ("card", "shot")]
+        S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show == "chart" else {}))
     return scenes
 
 
@@ -347,11 +386,17 @@ def build(film):
     tall, lim, want = m["format"] == "short", m["limits"], m["target_seconds"]
     sp = sc.load(film.screenplay)
     timings = {x["id"]: x for x in json.loads((film.dir / "voice" / "lines.json").read_text(encoding="utf-8"))}
-    gap, _ = lf_plan.fit_gap(sp, timings, want * 0.9, min(lim["max"], want * 1.1), tall=tall)
-    scenes = attach_art(lf_plan.plan(sp, timings, gap, tall=tall), film.dir / "art", WORLD[m["format"]])
+    lo, hi = (lim["min"], lim["max"]) if tall else (want * 0.9, min(lim["max"], want * 1.1))
+    gap, total = lf_plan.fit_gap(sp, timings, lo, hi, tall=tall)
+    if not lim["min"] <= total <= lim["max"]:                 # the pauses alone cannot land it: speak it again faster or slower, once
+        fix = None if m.get("rate_fix") else rate_fix(total, lim["min"], lim["max"])
+        if not fix:
+            raise RuntimeError(f"the voiced video runs {total:.0f} s, outside the {lim['min']:.0f}-{lim['max']:.0f} s allowed: "
+                               f"{'shorten' if total > lim['max'] else 'lengthen'} the script")
+        film.update(stage="screenplay", rate_fix=fix, message=f"{total:.0f} s: speaking it again at {fix:.2f}x to land the length")
+        return
+    scenes = attach_art(lf_plan.plan(sp, timings, gap, tall=tall), film.dir / "art", WORLD[m["format"]], sp)
     total = lf_build.write_project(film.dir / "project", scenes)
-    if total > lim["max"]:
-        raise RuntimeError(f"the voiced video runs {total:.0f} s, over the {lim['max']:.0f} s allowed: shorten the script")
     film.plan.write_text(json.dumps(scenes), encoding="utf-8")
     lf.lint_project(film)
     film.say("making the storyboard sheet", 0.6)
@@ -369,7 +414,7 @@ def used_topics():
 def run_short(film, settings, ask_llm, quality="looks"):
     """A vertical explainer from where it stopped, into Review (story_short.finish writes the Review pair)."""
     import story_short
-    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.05)), "edge"),
+    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.05)) * film.meta.get("rate_fix", 1), "edge"),
              "voiced": lambda: build(film), "built": lambda: lf.render_film(film, quality), "rendered": lambda: story_short.finish(film, settings)}
     try:
         while film.meta["stage"] in steps:
@@ -409,7 +454,7 @@ def main(args):
     else:
         job = json.loads(Path(words[0]).read_text(encoding="utf-8")) if words and words[0].lower().endswith(".json") else {"topic": " ".join(words)}
         fmt = job.get("format") if job.get("format") in WORLD else "short"
-        film = new_film(str(job.get("topic") or "").strip()[:200], fmt, int(job.get("seconds") or (45 if fmt == "short" else 180)),
+        film = new_film(str(job.get("topic") or "").strip()[:200], fmt, int(job.get("seconds") or (65 if fmt == "short" else 180)),
                         str(job.get("niche") or "").strip()[:120], bool(job.get("gates")))
     print(f"Explainer ({film.meta['format']}): {film.meta['topic'] or film.meta['niche'] or 'a new topic'} ({film.dir.name})")
     quality = "draft" if "--draft" in args else "looks"
@@ -478,12 +523,30 @@ def self_test():
     lf_plan.lines_of(sp)
     tm = {b["line"]: {"dur": 3.0, "mouth": [], "sentences": [{"text": b["text"], "start": 0.0, "end": 2.8}]} for s in sp["scenes"] for b in s["beats"]}
     for fmt in ("short", "long"):
-        scenes = attach_art(lf_plan.plan(sp, tm, tall=fmt == "short"), Path("no-such-folder"), WORLD[fmt])
-        assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] for S in scenes)
-        assert any(e["do"] == "shot" for S in scenes for e in S["events"]) and any(e["do"] == "card" for S in scenes for e in S["events"])
+        planned = lf_plan.plan(sp, tm, tall=fmt == "short")
+        assert any(e["do"] == "shot" for S in planned for e in S["events"]) and any(e["do"] == "card" for S in planned for e in S["events"])
+        scenes = attach_art(planned, Path("no-such-folder"), WORLD[fmt])      # no drawings made: every scene shows its words
+        assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] and S["show"] == "type" for S in scenes)
     assert check_niches([{"niche": "Animals", "sub_niche": "Prehistoric fish", "topics": ["The armored fish", 3]}, {"niche": "x"}]) == \
         [{"niche": "Animals", "sub_niche": "Prehistoric fish", "why": "", "topics": ["The armored fish"]}]
-    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (81, 135)
+    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (99, 134)
+    # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
+    assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
+    assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.108 and rate_fix(59, 60, 70) == 0.908 and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None
+    # how a scene is shown: an unknown "show" is the drawing; a chart without numbers falls back; a missing drawing shows its words
+    shown = dict(raw, scenes=[dict(raw["scenes"][0], show="bogus"), dict(raw["scenes"][1], show="chart", data={"values": [1, "x"]}),
+                              dict(raw["scenes"][2], show="chart", art="", data={"title": "T", "values": [1, 2, 3], "labels": ["a", "b", "c"]}),
+                              dict(raw["scenes"][3], show="type", art="")])
+    sp4 = check_script(json.loads(json.dumps(shown)), 55, "short")
+    assert [s["show"] for s in sp4["scenes"]] == ["art", "art", "chart", "type"] and sp4["scenes"][2]["data"]["values"] == [1, 2, 3]
+    lf_plan.lines_of(sp4)
+    got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
+    assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]
+    assert not any(e["do"] in ("card", "shot") for S in got4 for e in S["events"])
+    with tempfile.TemporaryDirectory() as tmp:          # only the scenes that are drawings are sent to the illustrator
+        asked = []
+        draw_art(sp4, lambda p: asked.append(p) or "nothing", Path(tmp), WORLD["short"], lambda m: None)
+        assert asked and all('s03 "' not in p and 's04 "' not in p for p in asked)
     print("explainer self-test passed")
 
 

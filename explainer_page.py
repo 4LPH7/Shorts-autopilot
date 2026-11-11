@@ -12,7 +12,7 @@ import explainer as ex
 import longform as lf
 
 G = None
-FORMATS = {"Vertical Short (9:16)": ("short", "seconds", ["30", "45", "55"], "45"),
+FORMATS = {"Vertical Short (9:16)": ("short", "seconds", ["30", "45", "65"], "65"),
            "Long video (16:9)": ("long", "minutes", ["1", "3", "5", "8", "10"], "3")}
 WRAP = 680
 
@@ -77,7 +77,7 @@ class ExplainerPage:
                      "hasn't used" + (f" in {niche}." if niche else "."), 13, wrap=520).pack(anchor="w")
         topic = ctk.StringVar(value=topic_text)
         G.entry(frm, topic, 520).pack(anchor="w", pady=(6, 10))
-        fmt, length = ctk.StringVar(value=next(iter(FORMATS))), ctk.StringVar(value="45")
+        fmt, length = ctk.StringVar(value=next(iter(FORMATS))), ctk.StringVar(value="65")
         row = ctk.CTkFrame(frm, fg_color="transparent")
         row.pack(anchor="w", pady=(0, 10))
         G.label(row, "Format", 12, G.C["muted"]).pack(side="left")

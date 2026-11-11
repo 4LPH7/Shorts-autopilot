@@ -56,7 +56,7 @@ DEFAULTS = {
         "Each video exposes the shocking psychological manipulation, emotional traps, and hidden marketing tactics behind why we buy, believe, crave, and obey."
     ),
     "language": "en-US",
-    "voice": "en-US-AndrewMultilingualNeural",   # warm and conversational; audition the others in Settings
+    "voice": "en-US-AndrewNeural",   # warm and conversational; audition the others in Settings
     "voice_engine": "edge",             # edge (Microsoft neural voices), kokoro (runs on this PC) or mpt (the old way)
     "voice_master": True,               # warmth, presence and a gentle compressor, so a synthetic voice sounds recorded
     "sfx_level": "subtle",              # sound effects: off, subtle (every other cut + big numbers) or full
@@ -94,7 +94,9 @@ DEFAULTS = {
                     "clear consonants, no rush."),  # how a Gemini voice delivers the script (plain words)
     "voice_model": "",                  # a premium engine's model name; blank = its default (Gemini: gemini-2.5-flash-preview-tts)
     "lf_backgrounds": "painted",        # long films: painted or photo backgrounds behind the characters, or off
-    "short_maker": "footage",           # what a scheduled run renders: footage Shorts, animated story Shorts, or alternate
+    "short_maker": "explainer",         # what a scheduled run renders: explainer (drawn, no stock), story, footage (stock clips), or alternate
+    "lf_voice_rate": 1.1,               # long films: voice speed (1.0 was judged slow)
+    "lf_music_gain": 0.32,              # long films: how loud the music bed sits under the voice
 }
 AUDIENCE_HOOKS = (
     "Men: lust, respect, primal power, fear of insignificance; "
@@ -123,7 +125,7 @@ VISUAL_MODES = ("cinematic", "stock", "hybrid")
 VISUAL_STYLES = ("cinematic", "noir", "documentary", "illustrated")      # keys of visuals.STYLES
 IMAGE_PROVIDERS = ("auto", "muapi", "gemini", "pollinations")
 LF_BACKGROUNDS = ("painted", "photo", "off")
-SHORT_MAKERS = ("footage", "story", "alternate")
+SHORT_MAKERS = ("footage", "story", "explainer", "alternate")
 # Quota cycle, copied from the settings by load_settings(). Tests set it explicitly.
 QUOTA = {"reset_day": 1, "meter_used": 0, "meter_date": None}
 
@@ -525,6 +527,12 @@ def lessons_block(lessons, area):
             + "\n".join(f"- {r}" for r in rules))
 
 
+def drawn_lessons():
+    """The script lessons for videos the kit draws (explainers, story Shorts): the ones about finding footage don't apply."""
+    rules = [r for r in load_lessons().get("script") or [] if not re.search(r"footage|clip|stock", r, re.I)]
+    return lessons_block({"script": rules}, "script")
+
+
 def load_lessons():
     if LESSONS.exists():
         try:
@@ -772,17 +780,18 @@ class AlreadyRunning(Exception):
 class RunLock:
     """Exclusive OS file lock held for a whole run; released automatically if the
     process dies. Stops a manual run and a scheduled run from both uploading.
-    wait: seconds to keep retrying before giving up (one-time uploads must not be skipped)."""
+    wait: seconds to keep retrying before giving up (one-time uploads must not be skipped).
+    path: another lock file, for something else only one process may do at a time (a render)."""
 
-    def __init__(self, wait=0):
-        self.wait = wait
+    def __init__(self, wait=0, path=None):
+        self.wait, self.path = wait, path or LOCK
 
     def __enter__(self):
         import msvcrt
         import os
         import time
         LOG_DIR.mkdir(exist_ok=True)
-        self.fd = os.open(LOCK, os.O_RDWR | os.O_CREAT)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT)
         deadline = time.monotonic() + self.wait
         while True:
             try:
@@ -1631,7 +1640,19 @@ def run(mode):
     if mode == "render" or waiting < int(s["buffer"]):
         record["maker"] = maker
         try:
-            if maker == "story":
+            if maker == "explainer":                    # drawn by the kit, no stock; a footage Short only if it cannot be made
+                import explainer
+                job = WORK / "explainer_job.json"
+                job.parent.mkdir(exist_ok=True)
+                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 65}), encoding="utf-8")
+                before = set(stems(REVIEW))
+                if explainer.main([str(job)]) == 0:
+                    record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
+                else:
+                    record["errors"].append("the explainer Short stopped; a footage Short was made instead")
+                    record["maker"] = "footage"
+                    record["rendered"] = render_one(M, s).name
+            elif maker == "story":
                 import story_short
                 before = set(stems(REVIEW))
                 if story_short.main([]) != 0:
@@ -1728,7 +1749,12 @@ def self_test():
     story_meta = {"visuals": {"mode": "animated story", "style": "cartoon"}}
     assert short_kind(story_meta) == "story" and short_kind({"visuals": {"mode": "stock"}}) == "footage"
     assert short_kind({}) == "footage"                                   # clipper Shorts and old metas have no mode
-    assert [choose_maker(m, "story") for m in SHORT_MAKERS] == ["footage", "story", "footage"]
+    assert [choose_maker(m, "story") for m in SHORT_MAKERS] == ["footage", "story", "explainer", "footage"]
+    assert DEFAULTS["short_maker"] == "explainer" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
+    import genmedia
+    import lf_voice
+    assert "pollinations" not in genmedia.image_providers("auto") and genmedia.image_providers("pollinations")[0] == "pollinations"
+    assert not any("Multilingual" in v[0] for v in lf_voice.VOICE_MAP.values())          # those stall on the free Edge service
     assert choose_maker("alternate", "footage") == "story" and choose_maker("alternate", None) == "footage"
     assert choose_maker("bogus", "story") == "footage"
     src = "# c\nCalm.mp3 | YouTube Audio Library | calm, soft\nloose.mp3\nnotes.txt | x\ngone.mp3 | YTAL"
@@ -2040,6 +2066,7 @@ def self_test():
             assert rules["topic"] and "Why tax refunds feel free" in rules["topic"][0]
             assert load_lessons()["based_on"] == 2
             assert "Follow them strictly" in lessons_block(rules, "topic") and lessons_block(rules, "script") == ""
+            assert "footage" not in drawn_lessons().lower()       # a drawn video is never told to match stock footage
             assert "FOOTAGE" in lessons_summary() and "2 rejection" in lessons_summary()
 
             # unconfirmed upload resolution

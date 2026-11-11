@@ -32,9 +32,14 @@ models/
 # long films: generated per film (screenplay, voices, HyperFrames project, renders) and the renderer's npm packages
 longform/films/
 longform/shorts/
+longform/.render.lock
 longform/node_modules/
 longform/_*
 
 # generated code graph and an old nested copy of the project
 graphify-out/
 /shorts-autopilot/
+
+# third-party repos vendored for reference only (see vendor/SOURCES.txt)
+vendor/*
+!vendor/SOURCES.txt

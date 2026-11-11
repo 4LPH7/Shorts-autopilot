@@ -554,10 +554,10 @@ IMAGE_PROVIDERS = ("muapi", "gemini", "pollinations")
 
 
 def image_providers(preferred="auto"):
-    """The image providers to try, in order: the one chosen in Settings, else every one with a key, free last."""
-    if preferred in IMAGE_PROVIDERS:
-        return [preferred] + [p for p in IMAGE_PROVIDERS if p != preferred and has(p)]
-    return [p for p in IMAGE_PROVIDERS if has(p)]
+    """The image providers to try, in order: the one chosen in Settings, then every other one with a key. The free service
+    (Pollinations) only when it is the one chosen: its pictures were the ones rejected in review."""
+    keyed = [p for p in IMAGE_PROVIDERS if has(p) and p != "pollinations"]
+    return [preferred] + [p for p in keyed if p != preferred] if preferred in IMAGE_PROVIDERS else keyed
 
 
 def image(prompt, dest, providers=None, model="", aspect="9:16", budget=None, note="", log=print, skip=None):

@@ -9,7 +9,7 @@
     const $ = (n) => document.getElementById(`${pre}-${n}`);
     const cam = $('cam'), cards = $('cards'), caps = $('cap'), cover = $('cover');
     const [W, H] = S.world || WORLD;          // an explainer's drawing is drawn at the frame's own size
-    if (S.art) g.Art.mount(tl, $('room'), S);   // an explainer: the LLM's drawing instead of a room
+    if (S.art || S.show) g.Art.mount(tl, $('room'), S);   // an explainer: the LLM's drawing (or big type, or a chart) instead of a room
     else {
       $('room').innerHTML = g.Rooms.make(S.room.kind, S.room.tone, pre).svg;
       if (S.bg) $('room').style.opacity = 0;   // a generated background stands in for the flat room
@@ -99,8 +99,9 @@
       cur = hold - mv > 0.3 ? end : s.v;
     });
     // captions
-    caps.innerHTML = S.caps.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
-    S.caps.forEach((c, i) => { tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d); });
+    const shown = S.show === 'type' ? [] : S.caps;   // a type scene's words are the picture: no caption under them
+    caps.innerHTML = shown.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
+    shown.forEach((c, i) => { tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d); });
     // how the scene meets its neighbours
     const BLACK = '#000', GOLD = '#ffcc33';
     tl.set(cover, { opacity: 0, x: 0 }, 0);

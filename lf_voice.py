@@ -14,17 +14,19 @@ import asyncio
 import json
 import re
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import narrate  # noqa: E402  (its pure helpers; heavy imports happen inside its functions)
 
-# type -> (Edge voice, speed offset, pitch). Distinct enough that a listener always knows who is talking.
+# type -> (Edge voice, speed offset, pitch). Distinct enough that a listener always knows who is talking. No "Multilingual"
+# voices: they stall on the free Edge service.
 VOICE_MAP = {
-    "narrator-deep": ("en-US-ChristopherNeural", -0.04, "+0Hz"), "narrator-warm": ("en-US-AndrewMultilingualNeural", -0.02, "+0Hz"),
-    "male-deep": ("en-US-GuyNeural", 0.0, "-4Hz"), "male-warm": ("en-US-BrianMultilingualNeural", 0.0, "+0Hz"),
+    "narrator-deep": ("en-US-ChristopherNeural", -0.04, "+0Hz"), "narrator-warm": ("en-US-AndrewNeural", -0.02, "+0Hz"),
+    "male-deep": ("en-US-GuyNeural", 0.0, "-4Hz"), "male-warm": ("en-US-BrianNeural", 0.0, "+0Hz"),
     "male-young": ("en-US-EricNeural", 0.04, "+6Hz"), "female-warm": ("en-US-JennyNeural", 0.0, "+0Hz"),
-    "female-bright": ("en-US-AvaMultilingualNeural", 0.04, "+2Hz"), "child": ("en-US-AnaNeural", 0.06, "+0Hz"),
+    "female-bright": ("en-US-AvaNeural", 0.04, "+2Hz"), "child": ("en-US-AnaNeural", 0.06, "+0Hz"),
     "elder-male": ("en-US-RogerNeural", -0.08, "-6Hz"), "elder-female": ("en-GB-SoniaNeural", -0.08, "-2Hz"),
 }
 # The same cast in the premium engines: type -> (voice, speed offset). Gemini voices are told who they are in words.
@@ -243,18 +245,26 @@ def speak(job):
     async def fetch():
         gate = asyncio.Semaphore(6)
 
-        async def one(li, text):
+        async def one(li, si, text):
+            # a part is named after what was asked for, so a rerun fetches only the sentences that are missing or changed
             voice, rate, pitch = edge_voice(job["lines"][li], base)
-            async with gate:
-                return await narrate.edge_sentence(text, voice, rate, pitch=pitch)
-        return await asyncio.gather(*(one(li, text) for li, _, text, _ in plan))
+            src = parts / f"{li}-{si}-{zlib.crc32(f'{voice}|{rate:.4f}|{pitch}|{text}'.encode()):08x}.mp3"
+            if not src.exists():
+                async with gate:
+                    mp3, words = await narrate.edge_sentence(text, voice, rate, pitch=pitch)
+                src.with_suffix(".json").write_text(json.dumps(words or []), encoding="utf-8")
+                src.write_bytes(mp3)                             # last: the sound file being there means the sentence is done
+            return src, json.loads(src.with_suffix(".json").read_text(encoding="utf-8"))
+        got = await asyncio.gather(*(one(li, si, text) for li, si, text, _ in plan), return_exceptions=True)
+        failed = [g for g in got if isinstance(g, BaseException)]
+        if failed:                                               # every sentence that did arrive is kept for the next run
+            raise RuntimeError(f"{len(failed)} of {len(got)} sentences could not be spoken: {failed[0]}")
+        return got
     fetched = {}                                                 # (line, sentence) -> (sound file, tempo, words or None)
     if job.get("engine", "edge") in PREMIUM_MAP:
         fetched = premium_fetch(plan, job)
     else:
-        for (li, si, _, _), (mp3, words) in zip(plan, asyncio.run(fetch())):
-            src = parts / f"{li}-{si}.mp3"
-            src.write_bytes(mp3)
+        for (li, si, _, _), (src, words) in zip(plan, asyncio.run(fetch())):
             fetched[(li, si)] = (src, 1.0, words or None)        # a sentence Edge gave no word times for is estimated
     pcm_of = {}
     for li, si, text, kind in plan:
@@ -263,7 +273,7 @@ def speak(job):
         if words:                                                # word times follow the trim and the tempo change
             words = [(w, max(0.0, s / tempo - cut), max(0.0, e / tempo - cut)) for w, s, e in words]
         pcm_of[(li, si)] = (narrate.level_match(pcm), text, kind, words or estimate_words(text, pcm))
-    report = []
+    report, weak = [], []
     for li, ln in enumerate(job["lines"]):
         sents = sorted(k for k in pcm_of if k[0] == li)
         pieces, spans, said, t = [], [], [], 0.0
@@ -276,10 +286,15 @@ def speak(job):
             t += len(pcm) / narrate.SR + gap
         audio = np.concatenate(pieces) if pieces else np.zeros(int(0.2 * narrate.SR), dtype="float32")
         sf.write(str(out / f"{ln['id']}.wav"), audio, narrate.SR, subtype="PCM_16")
+        if job.get("models_dir") and pieces:                     # Whisper listens to the line: a dropped or garbled word shows as a low match
+            # ponytail: flagged for the person (film.json "weak_lines"), not re-spoken; re-speak here if flags prove real
+            match = narrate.spoken_match(ln["text"], narrate.whisper_listen(audio, job["models_dir"])[1])
+            if match < 0.8:
+                weak.append({"id": ln["id"], "match": round(match, 2)})
         report.append({"id": ln["id"], "dur": round(len(audio) / narrate.SR, 3), "mouth": visemes(said, audio) if said else mouth_runs(audio),
                        "accents": accents(said), "sentences": spans})
     (out / "lines.json").write_text(json.dumps(report), encoding="utf-8")
-    return {"lines": len(report), "seconds": round(sum(r["dur"] for r in report), 1)}
+    return {"lines": len(report), "seconds": round(sum(r["dur"] for r in report), 1), "weak": weak}
 
 
 if __name__ == "__main__":

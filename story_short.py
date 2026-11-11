@@ -1,4 +1,4 @@
-"""Animated story Shorts (20-60 seconds, 1080x1920): a narrator tells one true, surprising story while 1-3 cartoon
+"""Animated story Shorts (20-70 seconds, 1080x1920): a narrator tells one true, surprising story while 1-3 cartoon
 characters act it out. The long-film pipeline does the work: lf_screenplay writes it (one call), lf_voice speaks it with
 Edge voices and lip sync, lf_plan + lf_build + the HyperFrames kit animate it on a vertical stage, lf_audio and lf_finish
 mix it (-14 LUFS) and check it. The finished Short lands in Review like every other Short: it counts toward the buffer
@@ -24,7 +24,7 @@ import lf_screenplay as sc
 import longform as lf
 
 SHORTS = lf.HERE / "longform" / "shorts"
-LIMITS = {"min": 20.0, "max": 58.0}                    # YouTube's ceiling is 60 s; the checks fail anything over 58
+LIMITS = {"min": 20.0, "max": 70.0}                    # a Short may run up to 3 minutes; 70 s is this channel's ceiling
 FRAME = tuple(lf_plan.SHORT_FRAME)
 
 
@@ -53,7 +53,7 @@ def pick_topic(ask_llm, used, story="true"):
 
 def write(film, ask_llm):
     import daily_shorts as e
-    sp = sc.new_short(ask_llm, film.meta["topic"], film.meta.get("seconds_wanted", 30), e.lessons_block(e.load_lessons(), "script"),
+    sp = sc.new_short(ask_llm, film.meta["topic"], film.meta.get("seconds_wanted", 30), e.drawn_lessons(),
                       film.say, film.dir, film.meta.get("story", "true"))
     lf_plan.lines_of(sp)
     sc.save(sp, film.screenplay)
@@ -156,7 +156,7 @@ def main(args):
         if not topic:
             used = e.HISTORY.read_text(encoding="utf-8").splitlines() if e.HISTORY.exists() else []
             topic = pick_topic(ask_llm, used, story)
-        seconds = max(20, min(55, int(job.get("seconds") or 30)))
+        seconds = max(20, min(65, int(job.get("seconds") or 30)))
         film = new_short(topic, seconds, job.get("style") if job.get("style") in lf_plan.STYLES else "cartoon", story)
     print(f"Story Short: {film.meta['topic']} ({film.dir.name})")
     try:

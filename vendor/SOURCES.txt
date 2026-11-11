@@ -1,0 +1,11 @@
+# Third-party repos kept here for reference. Copies only: .git removed; nothing installed or run.
+# Format:  folder | source and pinned commit | license | notes
+# Fetched 2026-11-10 with a shallow clone of each default branch.
+
+yt-dlp | https://github.com/yt-dlp/yt-dlp @ 412e7f0a4b0588fe884a02b344ac66a06538475b | Unlicense | Python audio/video downloader
+whisper | https://github.com/openai/whisper @ 86098128c0b4f24f0e2aa2994de830614b474227 | MIT | speech recognition (Python package)
+reelmimic | https://github.com/edenfunf/reelmimic @ 4e645857faefe34ff83596b09a43d7f610a4d481 | MIT | Claude Code video-cloning harness; ships its own .claude hooks, which run only when that folder is opened as the project. Review before use.
+lemo-opuscar | https://github.com/lemomo-ai/lemo-opuscar @ 9eb7739a0fca4c6990fe966cb8b87b1930f7193a | MIT | library of code-made film styles for Claude Code; its CLAUDE.md/AGENTS.md is a film-direction workflow that applies only when Claude works inside this folder. About 109 MB.
+raea | https://github.com/shinyobjectz/raea @ 0207451f1bb94cea0ac61a00ed127065093ab2bc | FSL-1.1-ALv2 (source-available; becomes Apache-2.0 after 2 years) | Rust/Bevy render engine for videos, motion graphics, 3D and games. Submodules skills/ and tools/rask not fetched. Its CLI can add `raea hook` entries to Claude Code/Codex settings when run, and its docs install via `curl https://raea.io/install | sh`; neither has been run. About 68 MB.
+
+# Not vendored: remotion-dev/remotion. Installed instead as the npm package remotion@4.0.542 in longform/ (exact pin, npm install --ignore-scripts). Its license is NOASSERTION: free for individuals and companies of up to 3 employees; a company license is needed for larger for-profit organizations. Two full shallow clones failed on network drops (at 75 MiB and 17 MiB).

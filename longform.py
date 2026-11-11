@@ -163,14 +163,21 @@ def voice_film(film, rate=1.0, engine=None):
     out.mkdir(exist_ok=True)
     job = out / "job.json"
     engine, style = (engine, "") if engine else film_voice_engine()
+    import voices
     job.write_text(json.dumps({"lines": lines, "out_dir": str(out), "ffmpeg": footage.ffmpeg_exe(), "rate": rate, "engine": engine,
+                               "models_dir": str(voices.MODELS),
                                "style": style, "parallel": 1 if engine == "gemini" else 3}), encoding="utf-8")
     film.say(f"speaking {len(lines)} lines in {len(sp['cast']) + 1} voices ({engine})", 0.1)
     r = subprocess.run([str(AUDIO_PY), str(HERE / "lf_voice.py"), str(job)], capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env={**os.environ, **ENV}, timeout=3600 * 3, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | BELOW_NORMAL)
     if r.returncode:
         raise RuntimeError(f"voices failed: {(r.stderr or r.stdout)[-500:].strip()}")
-    film.update(stage="voiced", progress=1.0, voice_engine=engine, message=f"{len(lines)} lines spoken ({engine})", error="")
+    try:                                                  # the last line lf_voice prints: what it made, and the lines Whisper misheard
+        weak = json.loads((r.stdout or "").strip().splitlines()[-1]).get("weak", [])
+    except (ValueError, IndexError, AttributeError):
+        weak = []
+    film.update(stage="voiced", progress=1.0, voice_engine=engine, weak_lines=weak, error="",
+                message=f"{len(lines)} lines spoken ({engine})" + (f"; {len(weak)} to listen to: {', '.join(w['id'] for w in weak[:6])}" if weak else ""))
 
 
 def room_backgrounds(film, sp, proj):
@@ -219,8 +226,19 @@ def build_film(film):
     sp = lf_plan.apply_style(sc.load(film.screenplay), film.meta.get("style", "cartoon"))
     timings = {x["id"]: x for x in json.loads((film.dir / "voice" / "lines.json").read_text(encoding="utf-8"))}
     proj = film.dir / "project"
+    # the length the person chose: 8 minutes lands at 8:00-8:30, 9 at 8:30-9:30, 10 at 9:30-10:00; never outside 8 to 10
+    m = float(film.meta.get("minutes") or 9)
+    lo, hi = (max(480.0, m * 60 - 30), min(600.0, m * 60 + 30)) if m >= 8 else (m * 54, m * 66)
+    gap, total = lf_plan.fit_gap(sp, timings, lo, hi)
+    if not (480 if m >= 8 else lo) <= total <= (600 if m >= 8 else hi):      # the pauses alone cannot land it: speak it again, once
+        import explainer
+        fix = None if film.meta.get("rate_fix") else explainer.rate_fix(total, lo, hi)
+        if not fix:
+            raise RuntimeError(f"the voiced film runs {int(total // 60)}:{int(total % 60):02d}, outside the {m:g} minutes asked for: "
+                               f"{'shorten' if total > hi else 'lengthen'} the screenplay")
+        film.update(stage="screenplay", rate_fix=fix, message=f"{total:.0f} s: speaking it again at {fix:.2f}x to land the length")
+        return
     bgs = room_backgrounds(film, sp, proj)
-    gap, _ = lf_plan.fit_gap(sp, timings)
     scenes = lf_plan.plan(sp, timings, gap, bgs)
     total = lf_build.write_project(proj, scenes)
     film.plan.write_text(json.dumps(scenes), encoding="utf-8")
@@ -237,7 +255,7 @@ def lint_project(film):
     """HyperFrames' own linter over the generated project: an error there would waste the whole render, so stop now."""
     node = shutil.which("node")
     if not node or not HF.exists():
-        return
+        raise RuntimeError("HyperFrames isn't installed (run: npm install --ignore-scripts in the longform folder)")
     r = subprocess.run([node, str(HF), "lint"], cwd=str(film.dir / "project"), capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env={**os.environ, **ENV}, timeout=300, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | BELOW_NORMAL)
     out = (r.stdout or "") + (r.stderr or "")
@@ -282,6 +300,14 @@ def storyboard(film, scenes):
 
 
 def render_film(film, quality="looks", workers=3):
+    """One render at a time on this PC: a Short (run lock) and a film (film lock) rendering together, three browser
+    workers each, starve one another. The second one waits its turn."""
+    import daily_shorts as e
+    with e.RunLock(wait=3600, path=HERE / "longform" / ".render.lock"):
+        _render(film, quality, workers)
+
+
+def _render(film, quality, workers):
     node = shutil.which("node")
     if not node or not HF.exists():
         raise RuntimeError("HyperFrames isn't installed (run: npm install --ignore-scripts in the longform folder)")
@@ -373,7 +399,7 @@ def mix_film(film, scenes, settings, tracks=2):
 
 def run_all(film, settings, ask_llm=None, quality="looks"):
     """Whatever is left for this film, from where it stopped. Raises on failure with film.meta['error'] set."""
-    steps = {"new": lambda: write_screenplay(film, ask_llm), "screenplay": lambda: voice_film(film, float(settings.get("lf_voice_rate", 1.0))),
+    steps = {"new": lambda: write_screenplay(film, ask_llm), "screenplay": lambda: voice_film(film, float(settings.get("lf_voice_rate", 1.0)) * film.meta.get("rate_fix", 1)),
              "voiced": lambda: build_film(film), "built": lambda: render_film(film, quality), "rendered": lambda: finish_film(film, settings)}
     if film.meta.get("kind") == "explainer":          # a narrated explainer (explainer.py): its own script, drawings and build
         import explainer
@@ -421,7 +447,9 @@ def main(args):
     s = e.load_settings()
     cmd = args[0] if args else "help"
     if cmd == "new":
-        f = new_film(" ".join(a for a in args[1:] if not a.isdigit() and a not in ("--gates", "--stick")), int(next((a for a in args[1:] if a.isdigit()), 9)),
+        words = [a for a in args[1:] if a not in ("--gates", "--stick")]
+        minutes = int(words.pop()) if words and words[-1].isdigit() else 9      # only a trailing number is the length: '1984' stays in a topic
+        f = new_film(" ".join(words), minutes,
                      gates="--gates" in args, style="stick" if "--stick" in args else "cartoon")
         print(f.id)
         return 0
