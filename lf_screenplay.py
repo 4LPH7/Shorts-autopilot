@@ -249,7 +249,7 @@ def check_outline(sp, cast=(3, 6)):
     return sp
 
 
-def write_beats(sp, ask_llm, batch=4, progress=print, save=None, debug_dir=None):
+def write_beats(sp, ask_llm, batch=4, progress=print, save=None, debug_dir=None, prompt_fn=None):
     """Fill sp['scenes'][i]['beats'] with the LLM, `batch` scenes per call, up to 3 tries per batch (each retry says what was
     wrong). Batches that already have beats are skipped, so a stopped run resumes; save(sp) is called after every batch and
     a failed reply is kept in debug_dir."""
@@ -261,7 +261,7 @@ def write_beats(sp, ask_llm, batch=4, progress=print, save=None, debug_dir=None)
         if all(s.get("beats") for s in chunk):
             tail = " | ".join(f'{b["who"]}: {b["text"]}' for b in chunk[-1]["beats"][-3:])
             continue
-        got, problem, prompt = {}, "", beats_prompt(sp, ids, tail)
+        got, problem, prompt = {}, "", (prompt_fn or beats_prompt)(sp, ids, tail)
         for attempt in range(3):
             progress(f"writing scenes {ids[0]}-{ids[-1]} ({a + 1}-{a + len(chunk)} of {len(scenes)})" + (f", try {attempt + 1}" if attempt else ""))
             reply = ask_llm(prompt + (f"\n\nYour previous reply could not be used ({problem}). Reply again with ONLY the valid JSON." if problem else ""))

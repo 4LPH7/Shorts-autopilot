@@ -24,7 +24,7 @@ import longform as lf
 
 WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canvas: the frame itself, so nothing is cropped
 LENGTHS = {"short": (30, 70), "long": (60, 600)}             # seconds the app accepts
-WORDS_PER_SECOND = {"short": 2.6, "long": 2.5}               # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
+WORDS_PER_SECOND = {"short": 2.85, "long": 2.85}               # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
 SHOWS = ("art", "draw", "type", "chart")                    # how a scene is pictured (longform/kit/art.js)
 RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
 ART_BATCH, ART_MAX = 3, 24000                                # scenes drawn per call; characters a cleaned drawing may have
@@ -79,7 +79,8 @@ def script_prompt(topic, seconds, fmt, lessons=""):
     cues = sc.SHORT_CUES if fmt == "short" else sc.CUES
     kind = (f"This one is a vertical YouTube Short of about {seconds} seconds." if fmt == "short"
             else f"This one is a 16:9 YouTube video of about {round(seconds / 60, 1)} minutes.")
-    ending = "and makes them want to watch it again" if fmt == "short" else "then one closing line that invites a comment"
+    ending = ("and whose last sentence leads back to the hook, so the replay answers it; no subscribe, follow, like or comment request"
+              if fmt == "short" else "then one closing line that invites a comment")
     extra = (', {"kind":"compare","left":{"title":"Myth","items":["..."]},"right":{"title":"Reality","items":["..."]}}, '
              '{"kind":"chart","title":"...","values":[3,5,9],"labels":["a","b","c"]}') if fmt == "long" else ""
     return f"""You write faceless animated explainer videos for YouTube: one calm, curious narrator over flat 2D vector illustrations that move gently, with a fact card now and then. {kind} Original writing only.
@@ -113,7 +114,7 @@ def outline_prompt(topic, seconds, lessons=""):
 Topic: {topic}
 {lessons}
 Plan it; the narration is written later, scene by scene, from this plan. Rules:
-- About {n} scenes of 10 to 25 seconds. Shape: a cold open that hooks in the first 15 seconds; three or four chapters, each explaining ONE real mechanism with concrete numbers and comparisons people can picture; a midpoint twist; an ending that pays off the opening and invites a comment. "chapter": true on the first scene of each chapter (at most 5).
+- About {n} scenes of 10 to 25 seconds. Shape: a cold open that hooks in the first 15 seconds; three or four chapters, each explaining ONE real mechanism with concrete numbers and comparisons people can picture; a midpoint twist; an ending that pays off the opening and invites a comment. "chapter": true on the first scene of each chapter (at most 5). A chapter scene also has \"rehook\": the question that chapter answers, under 8 words, phrased so the viewer wants the answer.
 - "words" per scene: its share of the narration; the budgets add up to about {words}.
 - "purpose": what that scene's narration says, specifically (the fact, the number, the turn), one sentence.
 - "art": what the scene's illustration shows: the main subject, the setting, what moves. Never text, logos or real people's faces. Keep subjects consistent.
@@ -124,7 +125,7 @@ JSON rules: valid JSON only; inside strings use single quotes for quoted phrases
 Reply with ONLY this JSON:
 {{"title":"accurate title under 70 characters","logline":"the one question the video answers","description":"YouTube description, 2-3 sentences","tags":["..."],"style":"...","narrator":{{"voice":"deep"}},
  "claims":[{{"claim":"...","check":false}}],
- "scenes":[{{"title":"...","chapter":false,"purpose":"...","words":40,"art":"...","show":"art"}}]}}"""
+ "scenes":[{{"title":"...","chapter":false,"rehook":"","purpose":"...","words":40,"art":"...","show":"art"}}]}}"""
 
 
 def check_outline(raw, seconds):
@@ -144,6 +145,31 @@ def check_outline(raw, seconds):
             "cast": [], "scenes": scenes}
 
 
+def beats_prompt(sp, ids, done_tail):
+    """The narration of a long explainer's scenes: short sentences, a promise, open loops, a pattern interrupt every 20-30 s,
+    and scenes that pull into the next. Narrator only (no cast)."""
+    rows = "\n".join(f'{s["id"]} [{s.get("show", "art")}{", CHAPTER asks: " + s["rehook"] if s.get("chapter") and s.get("rehook") else ""}] '
+                     f'({s["words"]} words): {s["purpose"]}' for s in sp["scenes"] if s["id"] in ids)
+    mine = ", ".join(ids)
+    return f"""Write the script for scenes {mine} of the faceless animated explainer "{sp['title']}" ({sp.get('logline', '')}).
+The narrator speaks every line: "who" is always "narrator". Full outline (the scenes you write are {mine}):
+{rows}
+{('The last beats already written: ' + done_tail) if done_tail else 'This is the start of the video: the first sentence is the hook.'}
+Rules:
+- A beat is one or two sentences. Most sentences 12 words or fewer, none over 18. After two longer sentences, a punch sentence of 5 words or fewer.
+- Hit each scene's word budget (+-15%). Spell numbers the way they are spoken. No emoji, no stage directions, no abbreviations.
+- The first sentence of the video is the hook: 10 words or fewer, the most surprising true fact. Never open with Did you know, Imagine, In this video, Today or Welcome.
+- Within the first four beats say the promise: {sp.get('promise') or 'what the viewer will understand by the end'}.
+- A scene that opens a question ends by asking it without answering it. A scene that pays it off names the question again, then answers it.
+- A CHAPTER scene's first sentence asks its question.
+- Every 20 to 30 seconds one pattern interrupt: a 3-word sentence, a reversal (\"But that is wrong.\"), or a direct question. No scene starts with So, Now or Next.
+- Every scene's last sentence pulls into the next.
+- The video's last sentence asks viewers one specific question that splits them into two sides. Never \"tell us in the comments\" or \"let me know\".
+- Only facts you are confident are true.
+JSON rules: valid JSON only; inside strings use single quotes for quoted phrases and no line breaks.
+Reply with ONLY this JSON: {{"scenes":[{{"id":"{ids[0]}","beats":[{{"who":"narrator","text":"..."}}]}}]}}"""
+
+
 def write_long(topic, seconds, ask_llm, lessons, say, folder):
     """An 8-10 minute script in pieces: the outline (one call), then the narration four scenes per call through the long
     films' beat writer. Every finished batch is saved (folder/outline.json), so a stop resumes where it was. A scene far
@@ -155,7 +181,7 @@ def write_long(topic, seconds, ask_llm, lessons, say, folder):
     save(draft)
     lo, hi = word_range(seconds, "long")
     for attempt in range(2):
-        sc.write_beats(draft, ask_llm, progress=say, save=save, debug_dir=folder)
+        sc.write_beats(draft, ask_llm, progress=say, save=save, debug_dir=folder, prompt_fn=beats_prompt)
         try:
             return check_script(draft, seconds, "long")
         except ValueError as err:
@@ -237,7 +263,14 @@ def check_script(raw, seconds, fmt):
         if beats:
             scenes.append({"id": f"s{len(scenes) + 1:02d}", "title": sc.clip(s.get("title"), 60) or f"Scene {len(scenes) + 1}", "art": art,
                            "show": show, **({"data": data} if show == "chart" else {}),
-                           "chapter": False, "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
+                           "chapter": fmt == "long" and bool(s.get("chapter")) and show in ("art", "draw"), "rehook": sc.clip(s.get("rehook"), 48),
+                           "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
+    marked = [s for s in scenes if s["chapter"]][:5]                 # at most five chapters, each numbered for the card
+    for s in scenes:
+        s["chapter"] = any(s is m for m in marked)
+        s.pop("part", None)
+    for k, m in enumerate(marked, 1):
+        m["part"] = f"PART {k} OF {len(marked)}" if len(marked) >= 2 else ""
     if not scenes:
         raise ValueError("no scene has any beats")
     want = scene_count(seconds, fmt)
@@ -251,8 +284,12 @@ def check_script(raw, seconds, fmt):
     n = sc.spoken_words(sp)
     if not lo <= n <= hi:
         raise ValueError(f"the script has {n} spoken words; it must have {lo} to {hi}")
-    if fmt == "short" and sc.words(scenes[0]["beats"][0]["text"]) > 14:
-        raise ValueError("the hook (the first beat) must be under 12 words so it lands in 2 seconds")
+    if fmt == "short":
+        first = re.split(r"(?<=[.!?…])\s+", scenes[0]["beats"][0]["text"])[0]
+        if sc.words(first) > 10 or re.match(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b", first):
+            raise ValueError("the hook (the first sentence) must be 10 words or fewer and a plain statement, not Did you know, Imagine or Today")
+        if re.search(r"(?i)\b(subscribe|follow (us|me|for)|comments?|thanks for watching|let (us|me) know)\b", scenes[-1]["beats"][-1]["text"]):
+            raise ValueError("the last line of a Short must lead back to the hook, with no call to action")
     scenes[0]["facts"] = [{"claim": sc.clip(c.get("claim"), 160), "check": bool(c.get("check"))} for c in (raw.get("claims") or [])
                           if isinstance(c, dict) and str(c.get("claim", "")).strip()][:10]
     return sp
@@ -456,7 +493,9 @@ def build(film):
     sp = sc.load(film.screenplay)
     timings = {x["id"]: x for x in json.loads((film.dir / "voice" / "lines.json").read_text(encoding="utf-8"))}
     lo, hi = (lim["min"], lim["max"]) if tall else (want * 0.9, min(lim["max"], want * 1.1))
-    gap, total = lf_plan.fit_gap(sp, timings, lo, hi, tall=tall)
+    gap, total = lf_plan.fit_gap(sp, timings, lo, hi, tall=tall, most=0.3 if tall else 0.4)     # tight pauses first
+    if total < lo:                                                   # not enough: the longer pauses too
+        gap, total = lf_plan.fit_gap(sp, timings, lo, hi, tall=tall)
     if not lim["min"] <= total <= lim["max"]:                 # the pauses alone cannot land it: speak it again faster or slower, once
         fix = None if m.get("rate_fix") else rate_fix(total, lim["min"], lim["max"])
         if not fix:
@@ -544,10 +583,11 @@ def main(args):
 def self_test():
     import tempfile
     beat = {"text": "This armored fish ruled the seas three hundred sixty million years ago.", "cam": "wide"}       # 12 words
+    hook = "This armored fish had no teeth. It ruled the seas for three hundred sixty million years."               # a 5-word hook, 17 words
     raw = {"title": "The fish with no teeth", "style": "flat vector, teal ocean", "narrator": {"voice": "deep"}, "tags": ["fish", 2],
            "claims": [{"claim": "Dunkleosteus lived about 360 million years ago", "check": True}, {"claim": ""}],
            "scenes": [{"title": f"S{i}", "art": "A huge armored fish gliding over a reef",
-                       "beats": [dict(beat, act="point", emo="happy", cue={"kind": "stat", "value": "3.5 m", "label": "long"}), dict(beat, cam="two"),
+                       "beats": [dict(beat, text=hook, act="point", emo="happy", cue={"kind": "stat", "value": "3.5 m", "label": "long"}), dict(beat, cam="two"),
                                  dict(beat, cue={"kind": "chart", "values": [1, 2]})]} for i in range(4)]}
     sp = check_script(json.loads(json.dumps(raw)), 55, "short")                                        # 144 words
     b0, b1, b2 = sp["scenes"][0]["beats"]
@@ -555,7 +595,8 @@ def self_test():
     assert b0["who"] == "narrator" and "act" not in b0 and "emo" not in b0 and b0["cue"]["kind"] == "stat" and b1["cam"] == "mid" and "cue" not in b2
     assert sp["scenes"][0]["facts"] == [{"claim": "Dunkleosteus lived about 360 million years ago", "check": True}] and sc.claims(sp)[0][3] is True
     long_beat = dict(beat, text="So here is the thing: " + beat["text"])                               # 17 words: too long for a hook
-    for bad, why in ((dict(raw, scenes=raw["scenes"][:1]), "1 scenes"), (dict(raw, style=""), '"style"'), ({"scenes": []}, "list of scenes"),
+    cta = dict(raw, scenes=raw["scenes"][:3] + [dict(raw["scenes"][3], beats=[beat, beat, dict(beat, text="Subscribe for more, and let us know below.")])])
+    for bad, why in ((cta, "call to action"), (dict(raw, scenes=raw["scenes"][:1]), "1 scenes"), (dict(raw, style=""), '"style"'), ({"scenes": []}, "list of scenes"),
                      (dict(raw, scenes=[dict(s, art="") for s in raw["scenes"]]), "'art'"),
                      (dict(raw, scenes=[dict(raw["scenes"][0], beats=[long_beat, beat, beat])] + raw["scenes"][1:]), "hook"),
                      (raw, "should have about 21")):                     # 4 scenes are far too few for 5 minutes
@@ -598,7 +639,7 @@ def self_test():
         assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] and S["show"] == "type" for S in scenes)
     assert check_niches([{"niche": "Animals", "sub_niche": "Prehistoric fish", "topics": ["The armored fish", 3]}, {"niche": "x"}]) == \
         [{"niche": "Animals", "sub_niche": "Prehistoric fish", "why": "", "topics": ["The armored fish"]}]
-    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (99, 134)
+    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (109, 147)
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
     assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.108 and rate_fix(59, 60, 70) == 0.908 and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None

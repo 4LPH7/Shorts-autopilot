@@ -44,7 +44,7 @@ def scene_html(S):
     return f"""<template>
   <style>{css}</style>
   <div id="root" data-composition-id="{pre}" data-width="{fw}" data-height="{fh}">
-    <div id="{pre}-cam" class="cam"{size}>{bg}<div id="{pre}-room" class="layer"{size}></div><div id="{pre}-chars" class="layer"{size}></div></div>
+    <div id="{pre}-shot" class="shot"><div id="{pre}-cam" class="cam"{size}>{bg}<div id="{pre}-room" class="layer"{size}></div><div id="{pre}-chars" class="layer"{size}></div></div></div>
     <div id="{pre}-cards" class="cards"{' data-v="1"' if tall else ''}></div>
     <div id="{pre}-cap" class="capbox"></div>
     <div id="{pre}-cover" class="cover" style="opacity:0"></div>

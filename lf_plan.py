@@ -91,6 +91,7 @@ def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
     colors = {c["id"]: COLORS[i % len(COLORS)] for i, c in enumerate(sp["cast"])}
     hero = "you" if "you" in s["cast"] else s["cast"][0] if s["cast"] else None     # None: a narrated explainer, nobody on screen
     floor, min_shot, chapter = (TALL, TALL_MIN_SHOT, False) if tall else (WIDE, MIN_SHOT, s["chapter"])
+    narrated = hero is None                                  # an explainer: nobody on screen, the narration carries the scene
     bed, starts, in_bed = None if tall else BEDS.get(s["room"]), dict(s["start"]), None
     for cid in s["cast"]:
         if starts.get(cid) == "lie":                       # lying = sitting up in the room's bed; one bed, nobody on the floor
@@ -99,9 +100,11 @@ def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
     xs = spread(s, {in_bed: bed["x"]} if in_bed else None, floor)
     start_x = dict(xs)                                     # where each one stands when the scene opens (xs follows the walks)
     posture = {c: starts.get(c, "stand") for c in s["cast"]}
-    ev, caps, lines, t = [], [], [], (CHAPTER_LEAD if chapter else TALL_LEAD if tall else LEAD)
+    lead = (1.0 if narrated else CHAPTER_LEAD) if chapter else TALL_LEAD if tall else LEAD
+    ev, caps, lines, t = [], [], [], lead
     if chapter:
-        ev.append({"do": "card", "t": 0.4, "d": CHAPTER_LEAD - 0.2, "kind": "title", "text": s["title"]})
+        ev.append({"do": "card", "t": 0.15, "d": lead - 0.3, "kind": "title", "text": s.get("rehook") or s["title"],
+                   **({"sub": s["part"]} if s.get("part") else {})})
     shot_t, focus, prev, card_end, shot_on = -99.0, None, None, 0.0, None
     for b in s["beats"]:
         tm = timings[b["line"]]
@@ -143,6 +146,12 @@ def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
         caps += captions(b, tm, t, label, colors.get(who, "#fff"), TALL_CAPTION_WORDS if tall else 16)
         t += d + gap + (0.2 if who != prev else 0)
         prev = who
+    if narrated:                                              # a new framing every ~3 s (Shorts) or ~8 s (films): the picture keeps moving
+        times = sorted(e["t"] for e in ev if e["do"] == "shot")
+        for c in caps:
+            if c["t"] > lead + 0.2 and c["t"] - max([x for x in times if x <= c["t"]] or [-99.0]) >= (3.0 if tall else 8.0):
+                ev.append({"do": "shot", "t": c["t"], "mode": "wide" if len(times) % 2 else "mid", "on": None})
+                times = sorted(times + [c["t"]])
     dur = max(3.0, t + TAIL - gap)
     return {"id": s["id"], "dur": round(dur, 3), "room": {"kind": s["room"], "tone": s["tone"]}, "events": ev, "caps": caps, "lines": lines,
             **({"bg": bg} if bg else {}), **({"frame": SHORT_FRAME} if tall else {}),
@@ -189,10 +198,13 @@ def plan(sp, timings, gap=GAP, bgs=None, tall=False):
     scenes = [plan_scene(sp, s, timings, gap, (bgs or {}).get(s["id"]), tall) for s in sp["scenes"]]
     for i, sc_ in enumerate(scenes):
         sc_["cover_in"] = ("cut" if tall else "fade") if i == 0 else sc_.get("cover_in", "cut")
-        sc_["cover_out"] = "fade" if i == len(scenes) - 1 else sc_.get("cover_out", "cut")
+        sc_["cover_out"] = ("cut" if tall and not sp["cast"] else "fade") if i == len(scenes) - 1 else sc_.get("cover_out", "cut")
         if i + 1 < len(scenes):
             nxt = sp["scenes"][i + 1]
-            link = "fade" if nxt["chapter"] else "wipe" if nxt["room"] != sp["scenes"][i]["room"] else "cut"
+            if sp["cast"]:
+                link = "fade" if nxt["chapter"] else "wipe" if nxt["room"] != sp["scenes"][i]["room"] else "cut"
+            else:                                              # an explainer: the picture moves into the next scene (no hard cut)
+                link = "fade" if nxt["chapter"] else "zoom" if nxt.get("show") in ("type", "chart") else "slide"
             sc_["cover_out"], scenes[i + 1]["cover_in"] = link, link
     return scenes
 
@@ -201,12 +213,14 @@ def total_seconds(scenes):
     return sum(s["dur"] for s in scenes)
 
 
-def fit_gap(sp, timings, lo=495.0, hi=595.0, tall=False):
+def fit_gap(sp, timings, lo=495.0, hi=595.0, tall=False, most=None):
     """The gap between beats that lands the film inside [lo, hi] seconds when the voices alone do not: (gap, seconds).
-    A Short starts from a tighter gap and is never stretched past a natural pause."""
+    A Short starts from a tighter gap and is never stretched past a natural pause. most: a cap on the gap (dead air is
+    what makes a narration feel slow, so the caller can ask for a tighter cap first and accept the longer one only after)."""
     first = TALL_GAP if tall else GAP
     base = total_seconds(plan(sp, timings, first, tall=tall))
     beats = sum(len(s["beats"]) for s in sp["scenes"])
     want = min(max(base, lo), hi)
-    gap = min(0.45 if tall else 0.7, max(0.08 if tall else 0.12, first + (want - base) / max(1, beats)))
+    cap = min(most or (0.45 if tall else 0.7), 0.45 if tall else 0.7)
+    gap = min(cap, max(0.08 if tall else 0.12, first + (want - base) / max(1, beats)))
     return gap, total_seconds(plan(sp, timings, gap, tall=tall))

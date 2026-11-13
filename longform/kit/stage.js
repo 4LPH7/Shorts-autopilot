@@ -105,6 +105,12 @@
     // how the scene meets its neighbours
     const BLACK = '#000', GOLD = '#ffcc33';
     tl.set(cover, { opacity: 0, x: 0 }, 0);
+    // moving seams (explainers): the picture slides or zooms in from the last one, and out into the next
+    const shot = $('shot'), D = 0.1 * VW;
+    if (shot && S.cover_in === 'slide') tl.fromTo(shot, { x: D, opacity: 0.35 }, { x: 0, opacity: 1, duration: 0.36, ease: 'power4.out' }, 0);
+    if (shot && S.cover_in === 'zoom') tl.fromTo(shot, { scale: 0.86, opacity: 0.15, transformOrigin: '50% 50%' }, { scale: 1, opacity: 1, duration: 0.45, ease: 'expo.out' }, 0);
+    if (shot && S.cover_out === 'slide') { tl.to(shot, { x: -D, duration: 0.3, ease: 'power4.in' }, S.dur - 0.3); tl.to(shot, { opacity: 0, duration: 0.18, ease: 'none' }, S.dur - 0.18); }
+    if (shot && S.cover_out === 'zoom') { tl.to(shot, { scale: 1.2, transformOrigin: '50% 50%', duration: 0.22, ease: 'power3.in' }, S.dur - 0.22); tl.to(shot, { opacity: 0.15, duration: 0.18, ease: 'none' }, S.dur - 0.18); }
     if (S.cover_in === 'fade') { tl.set(cover, { backgroundColor: BLACK, opacity: 1 }, 0); tl.to(cover, { opacity: 0, duration: 0.45 }, 0); }
     else if (S.cover_in === 'wipe') { tl.set(cover, { backgroundColor: GOLD, opacity: 1 }, 0); tl.to(cover, { x: VW, duration: 0.5, ease: 'power3.inOut' }, 0); }
     if (S.cover_out === 'fade') { tl.set(cover, { backgroundColor: BLACK, opacity: 0, x: 0 }, S.dur - 0.4); tl.to(cover, { opacity: 1, duration: 0.35 }, S.dur - 0.35); }
