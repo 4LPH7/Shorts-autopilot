@@ -430,7 +430,15 @@ def limits(fmt, seconds):
     return {"min": round(seconds * 0.75), "max": round(seconds * 1.3)}
 
 
-def new_film(topic, fmt="long", seconds=180, niche="", gates=False):
+LOOKS = ("collage", "flat")                                  # collage: a paper-cut documentary (the default); flat: colour vector art
+# What the illustrator is told on a collage film, whatever style the script writer chose: every drawing is a photograph.
+COLLAGE_STYLE = ("an old black-and-white press photograph redrawn as flat vector art: monochrome only, built from four flat greys "
+                 "(#141414, #4a4a4a, #8c8c8c, #cfcfcf) on a pale warm-grey backdrop (#d8d2c2), strong light and shadow shapes like a "
+                 "high-contrast halftone print, thin dark outlines, no colour at all except ONE small detail in signal red (#c8102e) "
+                 "on the thing the scene is about; no gradients except soft grey ones; documentary, serious, not cartoonish")
+
+
+def new_film(topic, fmt="long", seconds=180, niche="", gates=False, look="collage"):
     """A film folder for one explainer: a long one under longform/films (the Long video page lists it), a Short under
     longform/shorts like the story Shorts."""
     import story_short
@@ -442,7 +450,7 @@ def new_film(topic, fmt="long", seconds=180, niche="", gates=False):
     film = lf.Film.__new__(lf.Film)
     film.dir, film.meta = folder, {}
     film.update(kind="explainer", format=fmt, topic=topic, niche=niche, target_seconds=seconds, minutes=round(seconds / 60, 1), cast_size=0,
-                gates=bool(gates) and fmt == "long", approved=[], style="explainer", limits=limits(fmt, seconds), stage="new",
+                gates=bool(gates) and fmt == "long", approved=[], style="explainer", look=look if look in LOOKS else "collage", limits=limits(fmt, seconds), stage="new",
                 title=topic or "explainer", message="", progress=0.0, error="", created=datetime.now().isoformat(timespec="seconds"))
     return film
 
@@ -459,7 +467,9 @@ def write(film, ask_llm):
         else:
             sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
                           lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
-        sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer")
+        sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer", look=m.get("look", "flat"))
+        if sp["look"] == "collage":
+            sp["style"] = COLLAGE_STYLE
         sc.save(sp, film.screenplay)
     sp = sc.load(film.screenplay)
     plain = draw_art(sp, ask_llm, film.dir / "art", WORLD[m["format"]], film.say)
@@ -482,7 +492,8 @@ def attach_art(scenes, folder, world, sp=None):
         svg = path.read_text(encoding="utf-8") if show in ("art", "draw") else plain_art(world)
         if show in ("type", "chart"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
             S["events"] = [e for e in S["events"] if e["do"] not in ("card", "shot")]
-        S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show == "chart" else {}))
+        S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show == "chart" else {}),
+                 look=(sp or {}).get("look", "flat"), label=sc.clip(s.get("title"), 26).upper())
     return scenes
 
 
@@ -563,7 +574,7 @@ def main(args):
         job = json.loads(Path(words[0]).read_text(encoding="utf-8")) if words and words[0].lower().endswith(".json") else {"topic": " ".join(words)}
         fmt = job.get("format") if job.get("format") in WORLD else "short"
         film = new_film(str(job.get("topic") or "").strip()[:200], fmt, int(job.get("seconds") or (65 if fmt == "short" else 180)),
-                        str(job.get("niche") or "").strip()[:120], bool(job.get("gates")))
+                        str(job.get("niche") or "").strip()[:120], bool(job.get("gates")), job.get("look") or "collage")
     print(f"Explainer ({film.meta['format']}): {film.meta['topic'] or film.meta['niche'] or 'a new topic'} ({film.dir.name})")
     quality = "draft" if "--draft" in args else "looks"
     try:

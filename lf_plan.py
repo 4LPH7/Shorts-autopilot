@@ -197,6 +197,7 @@ def plan(sp, timings, gap=GAP, bgs=None, tall=False):
     opens on its first frame (no fade in: the hook has two seconds)."""
     scenes = [plan_scene(sp, s, timings, gap, (bgs or {}).get(s["id"]), tall) for s in sp["scenes"]]
     for i, sc_ in enumerate(scenes):
+        sc_["n"] = i                                           # the kit varies tilt, side and camera move by scene number
         sc_["cover_in"] = ("cut" if tall else "fade") if i == 0 else sc_.get("cover_in", "cut")
         sc_["cover_out"] = ("cut" if tall and not sp["cast"] else "fade") if i == len(scenes) - 1 else sc_.get("cover_out", "cut")
         if i + 1 < len(scenes):

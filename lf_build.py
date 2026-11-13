@@ -99,6 +99,7 @@ def write_project(proj, scenes):
     (proj / "compositions").mkdir(parents=True, exist_ok=True)
     (proj / "assets").mkdir(exist_ok=True)
     shutil.copyfile(GSAP, proj / "assets" / "gsap.min.js")
+    shutil.copyfile(KIT / "paper.jpg", proj / "assets" / "paper.jpg")       # the collage look's aged paper
     total = sum(S["dur"] for S in scenes)
     (proj / "assets" / "kit.js").write_text(kit_js(), encoding="utf-8")
     for S in scenes:

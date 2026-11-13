@@ -100,6 +100,7 @@
     });
     // captions
     const shown = S.show === 'type' ? [] : S.caps;   // a type scene's words are the picture: no caption under them
+    if (S.look === 'collage') { caps.classList.add('paper'); cam.parentNode.parentNode.style.background = '#cdbf9f'; }   // captions as paper strips; paper shows in the seams
     caps.innerHTML = shown.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
     shown.forEach((c, i) => { tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d); });
     // how the scene meets its neighbours
