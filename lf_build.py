@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KIT = HERE / "longform" / "kit"
 GSAP = HERE / "longform" / "node_modules" / "gsap" / "dist" / "gsap.min.js"
-KIT_JS = ("rooms.js", "rig.js", "acts.js", "cards.js", "art.js", "stage.js")
+KIT_JS = ("tokens.js", "rooms.js", "rig.js", "acts.js", "cards.js", "art.js", "stage.js")   # tokens first: the others read g.Tokens
 W, H = 1920, 1080
 
 

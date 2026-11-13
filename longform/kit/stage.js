@@ -2,8 +2,7 @@
    Skeleton elements (#<pre>-cam, -room, -chars, -cards, -cap, -cover) are in the scene's HTML; this fills them. */
 (function (g) {
   const WORLD = [1920, 1080];
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const { clamp, esc, GOLD } = g.Tokens;
 
   function build(tl, S, pre) {
     const $ = (n) => document.getElementById(`${pre}-${n}`);
@@ -104,7 +103,7 @@
     caps.innerHTML = shown.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
     shown.forEach((c, i) => { tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d); });
     // how the scene meets its neighbours
-    const BLACK = '#000', GOLD = '#ffcc33';
+    const BLACK = '#000';
     tl.set(cover, { opacity: 0, x: 0 }, 0);
     // moving seams (explainers): the picture slides or zooms in from the last one, and out into the next
     const shot = $('shot'), D = 0.1 * VW;

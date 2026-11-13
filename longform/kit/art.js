@@ -10,12 +10,10 @@
     sway: (i) => [{ rotation: -4 }, { rotation: 4, duration: 1.6 + (i % 3) * 0.3 }],
     pulse: (i) => [{ scale: 1 }, { scale: 1.06, duration: 1.3 + (i % 3) * 0.2 }],
   };
-  const GOLD = '#ffcc33', F = "font-family:'Nunito',sans-serif;";
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const { GOLD, F, esc, SERIF, TYPER } = g.Tokens;
   // The two looks: "flat" (white type on the drawing's own colours) and "collage" (S.look: ink on aged paper, one red, a
   // serif for words and a typewriter for labels, like a paper-cut documentary).
-  const RED = '#c8102e', INK = '#1b1a17';
-  const SERIF = "font-family:'Playfair Display',Georgia,serif;", TYPER = "font-family:'IBM Plex Mono',monospace;font-weight:600;";
+  const RED = g.Tokens.SIGNAL_RED, INK = g.Tokens.COLLAGE_INK;
   const pal = (S) => S.look === 'collage'
     ? { f: SERIF, ink: INK, sub: '#5b5140', bar: '#2a2824', hot: RED, axis: '#5b5140', shadow: '', mark: `background:${RED};color:#fbf8ef;padding:0 .16em;` }
     : { f: F, ink: '#fff', sub: '#c9d4f5', bar: '#7fb2ff', hot: GOLD, axis: '#aab4d4', shadow: 'text-shadow:0 6px 28px rgba(0,0,0,.45);', mark: `color:${GOLD};` };

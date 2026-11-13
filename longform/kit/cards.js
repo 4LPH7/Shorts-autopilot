@@ -1,9 +1,7 @@
 /* The "explanation" half of the film: animated cards laid over the picture. Cards.add(tl, host, pre, ev) with
    ev = {t, d, kind, ...data}. Everything is plain DOM on the paused timeline (no callbacks: callbacks do not fire on seek). */
 (function (g) {
-  const F = "font-family:'Nunito',sans-serif;";
-  const INK = '#14183a', PAPER = '#fffdf5', GOLD = '#ffcc33', RED = '#e0475b', GREEN = '#3fa66a', BLUE = '#4a7bd6';
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const { F, esc, GOLD, CARD_INK: INK, CARD_PAPER: PAPER, CARD_RED: RED, CARD_GREEN: GREEN, CARD_BLUE: BLUE } = g.Tokens;
   let seq = 0;
   // A vertical Short's cards host (data-v): full-frame layers become 1080x1920, every card is centred in the upper
   // part of the frame (above the heads) and at most 960 px wide. Compare and chart cards are never planned there.
