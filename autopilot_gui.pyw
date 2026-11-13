@@ -1106,6 +1106,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.up_tree.bind("<<TreeviewSelect>>", lambda e: self.select_upload())
         self.up_empty = label(inner, "", 12, C["muted"], wrap=240)
         self.up_empty.pack(anchor="w", pady=(8, 0))
+        button(inner, "Remove selected", self.remove_upload, "ghost", width=140).pack(anchor="w", pady=(10, 0))
 
         right = card(body)
         right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
@@ -1213,6 +1214,22 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
     def reveal_upload_file(self):
         if self.up_stem and Path(self.up_pack["file"]).exists():
             subprocess.Popen(["explorer", f"/select,{os.path.normpath(self.up_pack['file'])}"])
+
+    def remove_upload(self):
+        """Take the selected video off the upload list without posting it (it is kept in review/removed)."""
+        if not self.up_stem:
+            return
+        if eng.is_running():
+            messagebox.showinfo("Busy", "A run is in progress and may be using this video. Try again in a minute.")
+            return
+        title = self.up_pack["title"]
+        if not messagebox.askyesno("Remove from uploads", f"Take \"{title}\" off the upload list? It is kept in review/removed "
+                                                          "and is not posted."):
+            return
+        eng.discard_approved(self.up_stem)
+        self.up_stem, self.up_pack, self.up_step = None, {}, 0
+        self.set_status(f"Removed from uploads: {title}")
+        self.refresh_all(lists_only=True)
 
     def finish_upload(self):
         if eng.is_running():

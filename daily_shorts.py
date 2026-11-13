@@ -412,6 +412,15 @@ def mark_manual_uploaded(stem):
     save_ledger(ledger)
 
 
+def discard_approved(stem):
+    """Take an approved video off the upload list without posting it. It is moved to review/removed, not deleted, and
+    never counts as posted or against Upload-Post's quota."""
+    removed = BASE / "removed"
+    removed.mkdir(exist_ok=True)
+    move_pair(stem, APPROVED, removed)
+    drop_work(stem)
+
+
 def stems(folder):
     """Video names (without extension) in a queue folder, oldest first."""
     return [p.stem for p in sorted(Path(folder).glob("*.mp4"))]
