@@ -87,6 +87,49 @@
     svg.querySelectorAll('.b').forEach((n, i) => tl.fromTo(n, { scaleY: 0, svgOrigin: `0 ${y1}` }, { scaleY: 1, svgOrigin: `0 ${y1}`, duration: 0.6, ease: 'power3.out' }, 0.6 + i * gap));
     svg.querySelectorAll('.v').forEach((n, i) => tl.fromTo(n, { opacity: 0 }, { opacity: 1, duration: 0.25 }, 1.0 + i * gap));
   }
+  // show "line": S.data = {title, values, final, prefix, suffix, decimals} as a line that draws itself from 0.3 to 3.0 s while
+  // a big number counts up under its tip, landing on "final" (claude-animation-skills graph). The count is clear of the captions.
+  function line(tl, host, S, W, H) {
+    const o = S.data || {}, V = (o.values || []).map(Number), tall = H > W, P = pal(S);
+    if (V.length < 2) return;
+    const X0 = W * 0.11, X1 = W * 0.88, Y1 = H * (tall ? 0.31 : 0.36), Y0 = H * (tall ? 0.56 : 0.68);   // 0 at Y0, the highest value at Y1
+    const vmax = Math.max(...V) || 1, last = V[V.length - 1] || 1, FINAL = o.final != null ? Number(o.final) : last, scale = FINAL / last, dec = o.decimals || 0;
+    const fmt = (x) => (o.prefix || '') + x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (o.suffix || '');
+    let em = 0;                                              // the widest state's width from fixed per-character widths: nothing is measured
+    for (const ch of fmt(FINAL)) em += /[0-9]/.test(ch) ? 0.56 : /[,.]/.test(ch) ? 0.24 : ch === ' ' ? 0.25 : /[A-Z$€£%+]/.test(ch) ? 0.62 : 0.54;
+    const size = Math.round(Math.min(tall ? 180 : 150, (W * 0.78) / Math.max(1, em))), ls = tall ? 40 : 34;
+    const px = (i) => X0 + (i * (X1 - X0)) / (V.length - 1), py = (v) => Y0 - (v / vmax) * (Y0 - Y1), pts = V.map((v, i) => [px(i), py(v)]);
+    let d = `M${pts[0][0]},${pts[0][1]}`;                    // Catmull-Rom -> cubic beziers: one smooth line through every point
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)], k = 0.5 / 3;
+      d += ` C${(p1[0] + (p2[0] - p0[0]) * k).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) * k).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) * k).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) * k).toFixed(1)} ${p2[0]},${p2[1]}`;
+    }
+    const grid = [Y0, (Y0 + Y1) / 2, Y1].map((y, i) => `<line class="g" x1="${X0}" y1="${y}" x2="${X0}" y2="${y}" stroke="${P.axis}" stroke-width="${i ? 2 : 4}" opacity="${i ? 0.35 : 1}"/>`).join('');
+    host.insertAdjacentHTML('beforeend', `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">${grid}` +
+      `<line class="drop" stroke="${P.axis}" stroke-width="3" stroke-dasharray="3 9" opacity="0"/>` +
+      `<path class="ln" d="${d}" fill="none" stroke="${P.hot}" stroke-width="${tall ? 9 : 7}" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle class="halo" r="13" fill="${P.hot}" opacity="0"/><circle class="tip" r="14" fill="${P.hot}" stroke="${P.ink}" stroke-width="5" opacity="0"/></svg>` +
+      `<div style="position:absolute;left:${X0}px;top:${H * (tall ? 0.115 : 0.075)}px;${P.f}font-size:${ls}px;font-weight:700;color:${P.sub};white-space:nowrap">${esc(o.title || '')}</div>` +
+      `<div class="num" style="position:absolute;left:${X0 - size * 0.03}px;top:${H * (tall ? 0.145 : 0.12)}px;${P.f}font-size:${size}px;font-weight:900;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap;color:${P.ink};${P.shadow}"></div>`);
+    const num = host.lastElementChild, svg = num.previousElementSibling.previousElementSibling;   // just added: svg, title, number
+    const ln = svg.querySelector('.ln'), tip = svg.querySelector('.tip'), halo = svg.querySelector('.halo'), L = ln.getTotalLength(), st = { p: 0 };
+    ln.setAttribute('stroke-dasharray', L);
+    const show = () => {                                     // a pure function of st.p: every seek lands on the same frame
+      const q = st.p * L, pt = ln.getPointAtLength(Math.max(0.01, q));
+      ln.setAttribute('stroke-dashoffset', L - q);
+      for (const c of [tip, halo]) { c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y); }
+      const v = Math.max(0, ((Y0 - pt.y) / (Y0 - Y1)) * vmax);
+      num.textContent = fmt(st.p <= 0 ? 0 : st.p >= 1 ? FINAL : Math.round(v * scale * 10 ** dec) / 10 ** dec);
+    };
+    show();
+    svg.querySelectorAll('.g').forEach((n, i) => tl.to(n, { attr: { x2: X1 }, duration: 0.45, ease: 'power3.out' }, i * 0.06));
+    const T0 = 0.3, TD = 2.7, TE = T0 + TD, end = pts[pts.length - 1];
+    tl.to(tip, { opacity: 1, duration: 0.15 }, T0);
+    tl.fromTo(st, { p: 0 }, { p: 1, duration: TD, ease: 'power1.inOut', onUpdate: show }, T0);
+    tl.fromTo(halo, { opacity: 0.22, attr: { r: 13 } }, { opacity: 0, attr: { r: 60 }, duration: 0.7, ease: 'power2.out' }, TE);   // landing: a soft ring
+    tl.set(svg.querySelector('.drop'), { attr: { x1: end[0], x2: end[0], y1: end[1] + 22, y2: end[1] + 22 }, opacity: 1 }, TE);  // and a dotted drop
+    tl.to(svg.querySelector('.drop'), { attr: { y2: Y0 }, duration: 0.45, ease: 'power2.inOut' }, TE + 0.05);
+  }
   // show "draw": the drawing arrives as a whiteboard reveal, each shape outlined in its own colour and then filled in
   function draw(tl, svg, S, W) {
     const nodes = [...svg.querySelectorAll('path,line,polyline,polygon,circle,ellipse,rect')].filter((n) => {
@@ -110,10 +153,11 @@
   }
   function mount(tl, host, S) {
     const [W, H] = S.world || [1920, 1080];
-    const C = S.look === 'collage', words = S.show === 'type' || S.show === 'chart';
+    const C = S.look === 'collage', words = S.show === 'type' || S.show === 'chart' || S.show === 'line';
     host.innerHTML = (C ? PAPER : '') + (C && words ? '' : S.art || '');     // on paper, words and bars need no backdrop of their own
     if (S.show === 'type') return type(tl, host, S, W, H);
     if (S.show === 'chart') return chart(tl, host, S, W, H);
+    if (S.show === 'line') return line(tl, host, S, W, H);
     const svg = host.querySelector('svg');
     if (!svg) return;
     if (C) frame(tl, host, svg, S, W, H);

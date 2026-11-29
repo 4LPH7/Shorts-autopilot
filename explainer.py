@@ -27,7 +27,7 @@ WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canv
 LENGTHS = {"short": (20, 70), "long": (60, 600)}            # seconds the app accepts
 WORDS_PER_SECOND = {"short": 3.1, "long": 2.85}                # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
 # a Short at 2.85 ran 35.3 s for 40 s even slowed to 0.925x: the script was too short; 3.1 with voice_rate 1.1 (2026-11-30)
-SHOWS = ("art", "draw", "type", "chart")                    # how a scene is pictured (longform/kit/art.js)
+SHOWS = ("art", "draw", "type", "chart", "line")                  # how a scene is pictured (longform/kit/art.js)
 RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
 ART_BATCH, ART_MAX = 3, 24000                                # scenes drawn per call; characters a cleaned drawing may have
 MOVES = ("bob", "drift", "swim", "sway", "spin", "pulse", "blink")
@@ -96,7 +96,7 @@ def script_prompt(topic, seconds, fmt, lessons=""):
 6. Plain spoken English, contractions, sentences around 12-14 words; use a term only if the next clause explains it.
 7. Every number must be real and checkable; if you are unsure, call it illustrative or leave it out.
 8. Every sentence is shown literally on screen; never narrate what the picture already shows.
-9. Never use the same non-art show twice in a row; use `type` for at most a third of scenes; use at least one `type` or `chart` scene in every Short.
+9. Never use the same non-art show twice in a row; use `type` for at most a third of scenes; use at least one `type`, `chart` or `line` scene in every Short.
 10. People are generic drawn figures and products are invented: no real people, brands or logos.
 - A pattern interrupt every beat: a new "cam" on every beat, and a new scene every 8 to 10 seconds.""" if fmt == "short" else ""
     shape = ("" if fmt == "short" else "\n- Shape: the first beat is the hook (under 12 words, the most surprising true thing); then explain step by step, one idea per scene, "
@@ -110,7 +110,7 @@ Rules:{tall}
 - Facts: only what you are confident is true; where experts disagree, say so ('scientists think', 'about'). List every real-world claim the script makes in "claims" and set "check": true on any you are not certain of, so a person verifies it before upload.
 - The text is read aloud: spell numbers the way they are spoken ('three hundred sixty million years'), no emoji, no stage directions, no abbreviations.
 - "art": what the scene's illustration shows, for the illustrator: the main subject, the setting, what moves (one or two sentences). Never text; generic drawn people and invented products, no real people, brands or logos. Keep subjects and setting consistent from scene to scene.
-- "show" per scene, how it is pictured: "art" (the illustration; the default), "draw" (the same illustration drawn on like a whiteboard: for a mechanism or a process), "type" (no illustration, the narration's own words large on screen: for the hook or the twist, at most a third of the scenes), "chart" (a bar chart instead of an illustration, only when the scene compares three or more real numbers: add "data":{{"title":"Bite force, newtons","values":[900,1800,7400],"labels":["Human","Lion","Fish"]}}). Never the same "show" other than "art" twice in a row; vary them so the video does not look like one picture after another.
+- "show" per scene, how it is pictured: "art" (the illustration; the default), "draw" (the same illustration drawn on like a whiteboard: for a mechanism or a process), "type" (no illustration, the narration's own words large on screen: for the hook or the twist, at most a third of the scenes), "chart" (a bar chart instead of an illustration, only when the scene compares three or more real numbers: add "data":{{"title":"Bite force, newtons","values":[900,1800,7400],"labels":["Human","Lion","Fish"]}}), "line" (a line graph that draws itself while its big number counts up, only for one real number that grows or falls over time: add "data":{{"title":"Phones sold, millions","values":[1,4,12,40],"prefix":"","suffix":"M","decimals":0}}; the count lands on the last value, or on "final" if given). Never the same "show" other than "art" twice in a row; vary them so the video does not look like one picture after another.
 - "style": ONE drawing style and palette for every illustration (e.g. 'flat vector, deep teal ocean palette with warm orange accents, soft gradients, rounded shapes').
 - "cam" per beat: "wide" (the whole picture), "mid" or "close" (in on the main subject). Change it every 2 or 3 beats; close for the most surprising fact.
 - "cue" puts a fact card on screen while the beat plays, at most one per 20 seconds, kinds {list(cues)}: {{"kind":"stat","value":"3.5 m","label":"short label"}}, {{"kind":"list","title":"...","items":["...","..."]}}, {{"kind":"year","text":"360M years ago"}}, {{"kind":"stamp","text":"NO TEETH"}}, {{"kind":"quote","text":"...","who":"..."}}{extra}. Card text is shown, so digits are fine there.
@@ -136,7 +136,7 @@ Plan it; the narration is written later, scene by scene, from this plan. Rules:
 - "words" per scene: its share of the narration; the budgets add up to about {words}.
 - "purpose": what that scene's narration says, specifically (the fact, the number, the turn), one sentence.
 - "art": what the scene's illustration shows: the main subject, the setting, what moves. Never text, logos or real people's faces. Keep subjects consistent.
-- "show": "art" (the illustration, the default), "draw" (the illustration drawn on like a whiteboard: for a mechanism or a process), "type" (the narration's words large on screen: the hook, the twist, at most one scene in five), "chart" (a bar chart, only for three or more real numbers, with "data":{{"title":"...","values":[3,5,9],"labels":["a","b","c"]}}). Never the same non-art show twice in a row.
+- "show": "art" (the illustration, the default), "draw" (the illustration drawn on like a whiteboard: for a mechanism or a process), "type" (the narration's words large on screen: the hook, the twist, at most one scene in five), "chart" (a bar chart, only for three or more real numbers, with "data":{{"title":"...","values":[3,5,9],"labels":["a","b","c"]}}), "line" (a line graph whose number counts up as it draws, only for one real number over time, with "data":{{"title":"...","values":[1,4,12,40],"suffix":"%"}}). Never the same non-art show twice in a row.
 - "style": ONE drawing style and palette for every illustration.
 - Facts: only what you are confident is true. List every real-world claim in "claims" with "check": true on any you are not certain of.
 JSON rules: valid JSON only; inside strings use single quotes for quoted phrases and no line breaks.
@@ -184,6 +184,7 @@ Rules:
 - Every scene's last sentence pulls into the next.
 - The video's last sentence asks viewers one specific question that splits them into two sides. Never \"tell us in the comments\" or \"let me know\".
 - Only facts you are confident are true.
+- A [chart] or [line] scene says its key number aloud, in words, as its graph shows it.
 JSON rules: valid JSON only; inside strings use single quotes for quoted phrases and no line breaks.
 Reply with ONLY this JSON: {{"scenes":[{{"id":"{ids[0]}","beats":[{{"who":"narrator","text":"..."}}]}}]}}"""
 
@@ -273,14 +274,15 @@ def check_script(raw, seconds, fmt):
                 beat.pop("cue", None)
             beats.append(beat)
         art = sc.clip(s.get("art"), 400)
-        show, data = s.get("show") if s.get("show") in SHOWS else "art", chart_data(s.get("data"))
-        if show == "chart" and not data:                                   # a chart with nothing to plot: the drawing, or the words
+        show = s.get("show") if s.get("show") in SHOWS else "art"
+        data = (line_data if show == "line" else chart_data)(s.get("data"))
+        if show in ("chart", "line") and not data:                                 # a chart with nothing to plot: the drawing, or the words
             show = "art" if art else "type"
         if beats and not art and show in ("art", "draw"):
             raise ValueError(f"scene {i} has no 'art' description for the illustrator")
         if beats:
             scenes.append({"id": f"s{len(scenes) + 1:02d}", "title": sc.clip(s.get("title"), 60) or f"Scene {len(scenes) + 1}", "art": art,
-                           "show": show, **({"data": data} if show == "chart" else {}),
+                           "show": show, **({"data": data} if show in ("chart", "line") else {}),
                            "chapter": fmt == "long" and bool(s.get("chapter")) and show in ("art", "draw"), "rehook": sc.clip(s.get("rehook"), 48),
                            "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
     vary_shows(scenes, fmt)
@@ -344,6 +346,21 @@ def chart_data(raw):
     if len(values) < 2 or len(values) != len(raw["values"][:8]) or len(labels) < len(values) or not any(values):
         return None
     return {"title": sc.clip(raw.get("title"), 40), "values": values, "labels": labels[:len(values)]}
+
+
+def line_data(raw):
+    """{title, values, final, prefix, suffix, decimals} a line scene can draw (2 to 12 numbers of zero or more, one above
+    zero, as claude-animation-skills graph/build.py checks), or None. The count lands on "final", the last value unless given."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("values"), list):
+        return None
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e15   # noqa: E731
+    values = [v for v in raw["values"][:12] if num(v)]
+    if len(values) < 2 or len(values) != len(raw["values"][:12]) or not any(values):
+        return None
+    dec = raw.get("decimals")
+    return {"title": sc.clip(raw.get("title"), 40), "values": values, "final": raw["final"] if num(raw.get("final")) else values[-1],
+            "prefix": sc.clip(raw.get("prefix"), 3), "suffix": sc.clip(raw.get("suffix"), 8),
+            "decimals": dec if isinstance(dec, int) and not isinstance(dec, bool) and 0 <= dec <= 2 else 0}
 
 
 def rate_fix(total, lo, hi):
@@ -545,9 +562,9 @@ def attach_art(scenes, folder, world, sp=None):
         if show in ("art", "draw") and not path.exists():
             show = "type"
         svg = path.read_text(encoding="utf-8") if show in ("art", "draw") else plain_art(world)
-        if show in ("type", "chart"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
+        if show in ("type", "chart", "line"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
             S["events"] = [e for e in S["events"] if e["do"] not in ("card", "shot")]
-        S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show == "chart" else {}),
+        S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show in ("chart", "line") else {}),
                  look=(sp or {}).get("look", "flat"), label=sc.clip(s.get("title"), 26).upper())
     return scenes
 
@@ -750,6 +767,16 @@ def self_test():
     got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
     assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]
     assert not any(e["do"] in ("card", "shot") for S in got4 for e in S["events"])
+    # the "line" show: a valid graph is kept with its count settings; one number is no line (the drawing instead)
+    lined = dict(raw, scenes=[dict(raw["scenes"][0], show="line", data={"title": "Sales", "values": [1, 3, 9], "suffix": "%", "decimals": 5}),
+                              dict(raw["scenes"][1], show="line", data={"values": [5]})] + raw["scenes"][2:])
+    sp5 = check_script(json.loads(json.dumps(lined)), 50, "short")
+    assert [s["show"] for s in sp5["scenes"]][:2] == ["line", "art"] and "data" not in sp5["scenes"][1]
+    assert sp5["scenes"][0]["data"] == {"title": "Sales", "values": [1, 3, 9], "final": 9, "prefix": "", "suffix": "%", "decimals": 0}
+    assert line_data({"values": [0, 0]}) is None and line_data({"values": [1, -2]}) is None and line_data({"values": [2, 4], "final": 30})["final"] == 30
+    lf_plan.lines_of(sp5)
+    got5 = attach_art(lf_plan.plan(sp5, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp5)
+    assert got5[0]["show"] == "line" and got5[0]["data"]["values"] == [1, 3, 9] and not any(e["do"] in ("card", "shot") for e in got5[0]["events"])
     # word-timed captions: at most 3 words / 18 characters, a break after punctuation, never ending on "the", no overlap
     said = [("This", 0.0, 0.2), ("is", 0.25, 0.35), ("the", 0.4, 0.5), ("decoy", 0.55, 0.9), ("effect.", 0.95, 1.3), ("Stores", 2.5, 2.8),
             ("love", 2.85, 3.0), ("it", 3.05, 3.1), ("because", 3.15, 3.5), ("extraordinarily", 3.55, 4.2), ("it", 4.25, 4.3), ("works.", 4.35, 4.7)]

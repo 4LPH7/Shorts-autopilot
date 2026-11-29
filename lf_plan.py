@@ -252,7 +252,7 @@ def plan(sp, timings, gap=GAP, bgs=None, tall=False):
             if sp["cast"]:
                 link = "fade" if nxt["chapter"] else "wipe" if nxt["room"] != sp["scenes"][i]["room"] else "cut"
             else:                                              # an explainer: the picture moves into the next scene (no hard cut)
-                link = "fade" if nxt["chapter"] else "zoom" if nxt.get("show") in ("type", "chart") else "slide"
+                link = "fade" if nxt["chapter"] else "zoom" if nxt.get("show") in ("type", "chart", "line") else "slide"
             sc_["cover_out"], scenes[i + 1]["cover_in"] = link, link
     return scenes
 
