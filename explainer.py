@@ -321,6 +321,20 @@ def rate_fix(total, lo, hi):
     return fix if RATE_FIX[0] <= fix <= RATE_FIX[1] else None
 
 
+RATE_TRIES = 3
+
+
+def next_rate(meta, total, lo, hi):
+    """The overall voice rate for the next re-voice, or None when it is time to give up. A voice's length is not exactly
+    proportional to its rate, so a re-voice can land just outside: each try corrects the last (meta's rate_fix), at most
+    RATE_TRIES times, the overall change kept inside RATE_FIX."""
+    step = rate_fix(total, lo, hi)
+    if not step or int(meta.get("rate_tries", 0)) >= RATE_TRIES:
+        return None
+    fix = round(float(meta.get("rate_fix", 1)) * step, 3)
+    return fix if RATE_FIX[0] <= fix <= RATE_FIX[1] else None
+
+
 def parse_art(reply):
     """{scene id: raw svg} from the '=== s01 ===' blocks of an art reply (SVG is full of quotes, so it never goes in JSON)."""
     return {m.group(1): m.group(2) for m in re.finditer(r"===\s*(s\d+)\s*===\s*(<svg\b.*?</svg>)", reply, re.S | re.I)}
@@ -514,11 +528,12 @@ def build(film):
     if total < lo:                                                   # not enough: the longer pauses too
         gap, total = lf_plan.fit_gap(sp, timings, lo, hi, tall=tall)
     if not lim["min"] <= total <= lim["max"]:                 # the pauses alone cannot land it: speak it again faster or slower, once
-        fix = None if m.get("rate_fix") else rate_fix(total, lim["min"], lim["max"])
+        fix = next_rate(m, total, lim["min"], lim["max"])
         if not fix:
-            raise RuntimeError(f"the voiced video runs {total:.0f} s, outside the {lim['min']:.0f}-{lim['max']:.0f} s allowed: "
+            raise RuntimeError(f"the voiced video runs {total:.1f} s, outside the {lim['min']:.0f}-{lim['max']:.0f} s allowed: "
                                f"{'shorten' if total > lim['max'] else 'lengthen'} the script")
-        film.update(stage="screenplay", rate_fix=fix, message=f"{total:.0f} s: speaking it again at {fix:.2f}x to land the length")
+        film.update(stage="screenplay", rate_fix=fix, rate_tries=int(m.get("rate_tries", 0)) + 1, error="",
+                    message=f"{total:.1f} s: speaking it again at {fix:.3f}x to land the length")
         return
     scenes = attach_art(lf_plan.plan(sp, timings, gap, tall=tall), film.dir / "art", WORLD[m["format"]], sp)
     total = lf_build.write_project(film.dir / "project", scenes)
@@ -664,7 +679,9 @@ def self_test():
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
     assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.043 and rate_fix(59, 60, 70) == 0.967 and \
-        rate_fix(34, 35, 45) == 0.944 and rate_fix(47, 35, 45) == 1.068 and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None
+        rate_fix(34, 35, 45) == 0.944 and rate_fix(47, 35, 45) == 1.068 and \
+        next_rate({}, 34, 35, 45) == 0.944 and next_rate({"rate_fix": 0.944, "rate_tries": 1}, 34.9, 35, 45) == 0.915 and \
+        next_rate({"rate_fix": 0.944, "rate_tries": 3}, 34.9, 35, 45) is None and next_rate({"rate_fix": 0.9}, 34, 35, 45) is None and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None
     # how a scene is shown: an unknown "show" is the drawing; a chart without numbers falls back; a missing drawing shows its words
     shown = dict(raw, scenes=[dict(raw["scenes"][0], show="bogus"), dict(raw["scenes"][1], show="chart", data={"values": [1, "x"]}),
                               dict(raw["scenes"][2], show="chart", art="", data={"title": "T", "values": [1, 2, 3], "labels": ["a", "b", "c"]}),

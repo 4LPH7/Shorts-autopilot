@@ -240,11 +240,12 @@ def build_film(film):
     gap, total = lf_plan.fit_gap(sp, timings, lo, hi)
     if not (480 if m >= 8 else lo) <= total <= (600 if m >= 8 else hi):      # the pauses alone cannot land it: speak it again, once
         import explainer
-        fix = None if film.meta.get("rate_fix") else explainer.rate_fix(total, lo, hi)
+        fix = explainer.next_rate(film.meta, total, lo, hi)
         if not fix:
             raise RuntimeError(f"the voiced film runs {int(total // 60)}:{int(total % 60):02d}, outside the {m:g} minutes asked for: "
                                f"{'shorten' if total > hi else 'lengthen'} the screenplay")
-        film.update(stage="screenplay", rate_fix=fix, message=f"{total:.0f} s: speaking it again at {fix:.2f}x to land the length")
+        film.update(stage="screenplay", rate_fix=fix, rate_tries=int(film.meta.get("rate_tries", 0)) + 1, error="",
+                    message=f"{total:.0f} s: speaking it again at {fix:.3f}x to land the length")
         return
     bgs = room_backgrounds(film, sp, proj)
     scenes = lf_plan.plan(sp, timings, gap, bgs)
