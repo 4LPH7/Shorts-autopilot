@@ -11,6 +11,7 @@ The stages are the long-film ones (longform.py): the write stage makes the scrip
 as they arrive so a stopped run resumes), so every later stage can be redone without the LLM."""
 
 import json
+import math
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -24,7 +25,8 @@ import longform as lf
 
 WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canvas: the frame itself, so nothing is cropped
 LENGTHS = {"short": (20, 70), "long": (60, 600)}            # seconds the app accepts
-WORDS_PER_SECOND = {"short": 2.85, "long": 2.85}               # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
+WORDS_PER_SECOND = {"short": 3.1, "long": 2.85}                # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
+# a Short at 2.85 ran 35.3 s for 40 s even slowed to 0.925x: the script was too short; 3.1 with voice_rate 1.1 (2026-11-30)
 SHOWS = ("art", "draw", "type", "chart")                    # how a scene is pictured (longform/kit/art.js)
 RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
 ART_BATCH, ART_MAX = 3, 24000                                # scenes drawn per call; characters a cleaned drawing may have
@@ -47,19 +49,20 @@ def niches_file():
 def niches_prompt(n=6, used=(), hint=""):
     """The "master prompt": niches and sub-niches that suit a faceless animated explainer channel, each with topics."""
     return f"""You are a YouTube strategist who builds faceless animated explainer channels: flat 2D vector animation, one calm narrator, simple fact cards, 30-second Shorts and 3-10 minute videos.
-{('The channel owner is interested in: ' + hint) if hint else 'Range widely: animals, prehistoric life, the ocean, space, the human body, history, survival, psychology, how things work.'}
+{('The channel owner is interested in: ' + hint) if hint else 'Range widely within persuasion and marketing: how stores, ads, pricing and apps steer what people buy and do.'}
 Suggest {n} niches that suit this format and can grow a channel:
-- each a broad niche with one specific sub-niche (e.g. 'Animals' -> 'Prehistoric sea monsters');
+- each a broad niche with one specific sub-niche (e.g. 'Persuasion' -> 'Pricing tricks in stores');
 - "why": who watches, why they watch to the end, whether it is evergreen, how crowded it is (one or two sentences);
-- 5 specific video topics in it, each a curiosity title under 10 words built on well-documented facts (e.g. 'The armored fish that didn't need teeth'), safe for all ages, easy to show with simple drawings (animals, places, objects, diagrams; no real people's faces);
+- 5 specific video topics in it, each a curiosity title under 10 words built on well-documented facts (e.g. 'Why the middle price is the one you pick'), safe for all ages, easy to show with simple drawings (generic drawn people and invented products, shops, screens, diagrams; no real people, brands or logos);
 - none of these topics, already made: {list(used)[-40:]}.
 JSON rules: valid JSON only, no line breaks inside strings.
 Reply with ONLY this JSON: [{{"niche":"...","sub_niche":"...","why":"...","topics":["..."]}}]"""
 
 
 def topics_prompt(niche, used=()):
-    return (f"Give 8 topics for faceless animated explainer videos (flat vector drawings, a narrator) in this niche: {niche or 'surprising animals, history and science'}. "
-            "Each a curiosity title under 10 words built on well-documented facts, safe for all ages, easy to show with simple drawings, "
+    return (f"Give 8 topics for faceless animated explainer videos (flat vector drawings, a narrator) in this niche: {niche or 'the psychology of persuasion and marketing: stores, ads, pricing and apps'}. "
+            "Each a curiosity title under 10 words built on well-documented facts, safe for all ages, easy to show with simple drawings "
+            "(generic drawn people and invented products, no real people, brands or logos), "
             f"not these: {list(used)[-40:]}. Reply with only a JSON array of strings.")
 
 
@@ -80,24 +83,33 @@ def script_prompt(topic, seconds, fmt, lessons=""):
     cues = sc.SHORT_CUES if fmt == "short" else sc.CUES
     kind = (f"This one is a vertical YouTube Short of about {seconds} seconds." if fmt == "short"
             else f"This one is a 16:9 YouTube video of about {round(seconds / 60, 1)} minutes.")
-    ending = ("and whose last sentence leads back to the hook, so the replay answers it; no subscribe, follow, like or comment request"
-              if fmt == "short" else "then one closing line that invites a comment")
     extra = (', {"kind":"compare","left":{"title":"Myth","items":["..."]},"right":{"title":"Reality","items":["..."]}}, '
              '{"kind":"chart","title":"...","values":[3,5,9],"labels":["a","b","c"]}') if fmt == "long" else ""
+    # the script formula of 20 of 20 reference Shorts (claude-animated-shorts STYLE_BIBLE.md); "line" joins rule 9 when that show exists
     tall = """
-- A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail. The hook is a bold claim or a surprising question that opens a curiosity gap the rest must close; the first scene's picture already shows the strange thing, moving.
-- Shape it Hook, Progression, Climax: every beat after the hook delivers one step of what the hook promised, and the single best fact comes last, not first.
-- No dead second: no greeting, no 'in this video', no recap, no filler words, no sentence that only sets up the next. Most sentences 10 words or fewer.
+- A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail; the first scene's picture already shows the strange thing, moving.
+1. Sentence 1 is the hook: a paradox stated as fact, 6-10 words, no question, no setup, no "Did you know", "Imagine" or "Today".
+2. Then 1-2 lines of concrete setting in present tense: a named everyday person, a time, a price or a number.
+3. Escalate in 3-4 short beats where the stakes climb; include one "claim vs reality" joke.
+4. Pivot with "You see," then explain the one real mechanism through an everyday analogy ("Think about the last time...").
+5. End on an ironic payoff that echoes the hook's key word; the video ends on the last word. No intro, no outro, no call to action.
+6. Plain spoken English, contractions, sentences around 12-14 words; use a term only if the next clause explains it.
+7. Every number must be real and checkable; if you are unsure, call it illustrative or leave it out.
+8. Every sentence is shown literally on screen; never narrate what the picture already shows.
+9. Never use the same non-art show twice in a row; use `type` for at most a third of scenes; use at least one `type` or `chart` scene in every Short.
+10. People are generic drawn figures and products are invented: no real people, brands or logos.
 - A pattern interrupt every beat: a new "cam" on every beat, and a new scene every 8 to 10 seconds.""" if fmt == "short" else ""
+    shape = ("" if fmt == "short" else "\n- Shape: the first beat is the hook (under 12 words, the most surprising true thing); then explain step by step, one idea per scene, "
+             "with concrete numbers, sizes and comparisons people can picture ('as heavy as a great white shark'); one twist ('here is the strange part'); "
+             "an ending that pays off the hook then one closing line that invites a comment.")
     return f"""You write faceless animated explainer videos for YouTube: one calm, curious narrator over flat 2D vector illustrations that move gently, with a fact card now and then. {kind} Original writing only.
 Topic: {topic}
 {lessons}
 Rules:{tall}
-- About {int(seconds * WORDS_PER_SECOND[fmt])} spoken words in total (never under {lo} or over {hi}), in about {scene_count(seconds, fmt)} scenes. A scene is one illustration held for 2 to 4 beats; a beat is one or two spoken sentences, under 30 words.
-- Shape: the first beat is the hook (under 12 words, the most surprising true thing); then explain step by step, one idea per scene, with concrete numbers, sizes and comparisons people can picture ('as heavy as a great white shark'); one twist ('here is the strange part'); an ending that pays off the hook {ending}.
+- About {int(seconds * WORDS_PER_SECOND[fmt])} spoken words in total (never under {lo} or over {hi}), in about {scene_count(seconds, fmt)} scenes. A scene is one illustration held for 2 to 4 beats; a beat is one or two spoken sentences, under 30 words.{shape}
 - Facts: only what you are confident is true; where experts disagree, say so ('scientists think', 'about'). List every real-world claim the script makes in "claims" and set "check": true on any you are not certain of, so a person verifies it before upload.
 - The text is read aloud: spell numbers the way they are spoken ('three hundred sixty million years'), no emoji, no stage directions, no abbreviations.
-- "art": what the scene's illustration shows, for the illustrator: the main subject, the setting, what moves (one or two sentences). Never text, logos or real people's faces. Keep subjects and setting consistent from scene to scene.
+- "art": what the scene's illustration shows, for the illustrator: the main subject, the setting, what moves (one or two sentences). Never text; generic drawn people and invented products, no real people, brands or logos. Keep subjects and setting consistent from scene to scene.
 - "show" per scene, how it is pictured: "art" (the illustration; the default), "draw" (the same illustration drawn on like a whiteboard: for a mechanism or a process), "type" (no illustration, the narration's own words large on screen: for the hook or the twist, at most a third of the scenes), "chart" (a bar chart instead of an illustration, only when the scene compares three or more real numbers: add "data":{{"title":"Bite force, newtons","values":[900,1800,7400],"labels":["Human","Lion","Fish"]}}). Never the same "show" other than "art" twice in a row; vary them so the video does not look like one picture after another.
 - "style": ONE drawing style and palette for every illustration (e.g. 'flat vector, deep teal ocean palette with warm orange accents, soft gradients, rounded shapes').
 - "cam" per beat: "wide" (the whole picture), "mid" or "close" (in on the main subject). Change it every 2 or 3 beats; close for the most surprising fact.
@@ -211,7 +223,7 @@ def art_prompt(sp, scenes, world):
 Canvas: viewBox "0 0 {w} {h}", {shape}.
 Rules:
 - Flat 2D vector art like a modern animated documentary: bold simple shapes, soft gradients (in <defs>), a full-bleed background covering the whole canvas, the main subject large and recognisable, two to four supporting elements. Animals and objects anatomically right, friendly, not childish.
-- No text, letters, numbers, logos or real people's faces. Do not use <text>, <image>, <script>, <style>, <foreignObject> or SMIL animation (<animate>, <set>). Colours as attributes (fill, stroke, opacity).
+- No text, letters or numbers; generic drawn people and invented products, no real people, brands or logos. Do not use <text>, <image>, <script>, <style>, <foreignObject> or SMIL animation (<animate>, <set>). Colours as attributes (fill, stroke, opacity).
 - Motion comes from classes on <g> groups: bob (floats up and down), drift (slides side to side), swim (glides and tilts), sway (rocks from its base: plants, tails), spin (turns slowly), pulse (breathes), blink (eyes). Give each scene 2 to 5 moving groups; the background stays still. Put a moving group's own transform on an inner group, not on the group with the class.
 - data-beat="N" on a group makes it appear when the scene's beat N is spoken (N starts at 1): use it for what the narration introduces later.
 - The root is <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" data-focus="x,y">, where x,y is the centre of the main subject (the camera pushes in there).
@@ -271,7 +283,8 @@ def check_script(raw, seconds, fmt):
                            "show": show, **({"data": data} if show == "chart" else {}),
                            "chapter": fmt == "long" and bool(s.get("chapter")) and show in ("art", "draw"), "rehook": sc.clip(s.get("rehook"), 48),
                            "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
-    marked = [s for s in scenes if s["chapter"]][:5]                 # at most five chapters, each numbered for the card
+    vary_shows(scenes, fmt)
+    marked =[s for s in scenes if s["chapter"]][:5]                 # at most five chapters, each numbered for the card
     for s in scenes:
         s["chapter"] = any(s is m for m in marked)
         s.pop("part", None)
@@ -292,13 +305,34 @@ def check_script(raw, seconds, fmt):
         raise ValueError(f"the script has {n} spoken words; it must have {lo} to {hi}")
     if fmt == "short":
         first = re.split(r"(?<=[.!?…])\s+", scenes[0]["beats"][0]["text"])[0]
-        if sc.words(first) > 10 or re.match(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b", first):
-            raise ValueError("the hook (the first sentence) must be 10 words or fewer and a plain statement, not Did you know, Imagine or Today")
+        if sc.words(first) > 10 or first.rstrip().endswith("?") or re.match(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b", first):
+            raise ValueError("the hook (the first sentence) must be 10 words or fewer and a plain statement, not a question, Did you know, Imagine or Today")
         if re.search(r"(?i)\b(subscribe|follow (us|me|for)|comments?|thanks for watching|let (us|me) know)\b", scenes[-1]["beats"][-1]["text"]):
             raise ValueError("the last line of a Short must lead back to the hook, with no call to action")
     scenes[0]["facts"] = [{"claim": sc.clip(c.get("claim"), 160), "check": bool(c.get("check"))} for c in (raw.get("claims") or [])
                           if isinstance(c, dict) and str(c.get("claim", "")).strip()][:10]
     return sp
+
+
+def vary_shows(scenes, fmt):
+    """The show rules the prompt states but a script can break (an art/draw/art/draw Short): never the same non-art show
+    twice in a row (the second becomes the drawing); in a Short, "type" on at most a third of the scenes, and at least one
+    "type" or "chart" scene once there are 4 (the hook's scene shows its words). Raises ValueError when a scene that must
+    become the drawing has no 'art' description."""
+    def to_art(S, why):
+        if not S["art"]:
+            raise ValueError(f"scene {S['id']} {why}; give it an 'art' description or another show")
+        S["show"] = "art"
+        S.pop("data", None)
+    for a, b in zip(scenes, scenes[1:]):
+        if b["show"] != "art" and b["show"] == a["show"]:
+            to_art(b, f"repeats the '{b['show']}' show of the scene before it")
+    if fmt != "short":
+        return
+    for S in [S for S in scenes if S["show"] == "type"][math.ceil(len(scenes) / 3):]:
+        to_art(S, "is one 'type' scene too many (at most a third of the scenes)")
+    if len(scenes) >= 4 and not any(S["show"] in ("type", "chart", "line") for S in scenes):
+        scenes[0]["show"] = "type"                         # no type or chart anywhere, so this makes no type twice in a row
 
 
 def chart_data(raw):
@@ -562,7 +596,7 @@ def used_topics():
 def run_short(film, settings, ask_llm, quality="looks"):
     """A vertical explainer from where it stopped, into Review (story_short.finish writes the Review pair)."""
     import story_short
-    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.05)) * film.meta.get("rate_fix", 1),
+    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.1)) * film.meta.get("rate_fix", 1),
                                                                                        "kokoro" if (film.meta.get("voice_engine") == "kokoro" or settings.get("voice_engine") == "kokoro") else "edge"),
              "voiced": lambda: build(film), "built": lambda: lf.render_film(film, quality), "rendered": lambda: story_short.finish(film, settings)}
     try:
@@ -633,7 +667,7 @@ def self_test():
            "scenes": [{"title": f"S{i}", "art": "A huge armored fish gliding over a reef",
                        "beats": [dict(beat, text=hook, act="point", emo="happy", cue={"kind": "stat", "value": "3.5 m", "label": "long"}), dict(beat, cam="two"),
                                  dict(beat, cue={"kind": "chart", "values": [1, 2]})]} for i in range(4)]}
-    sp = check_script(json.loads(json.dumps(raw)), 55, "short")                                        # 144 words
+    sp = check_script(json.loads(json.dumps(raw)), 50, "short")                                        # 160 words
     b0, b1, b2 = sp["scenes"][0]["beats"]
     assert sp["cast"] == [] and sp["narrator"]["voice"] == "deep" and sp["tags"] == ["fish"] and [s["id"] for s in sp["scenes"]] == ["s01", "s02", "s03", "s04"]
     assert b0["who"] == "narrator" and "act" not in b0 and "emo" not in b0 and b0["cue"]["kind"] == "stat" and b1["cam"] == "mid" and "cue" not in b2
@@ -645,7 +679,7 @@ def self_test():
                      (dict(raw, scenes=[dict(raw["scenes"][0], beats=[long_beat, beat, beat])] + raw["scenes"][1:]), "hook"),
                      (raw, "should have about 21")):                     # 4 scenes are far too few for 5 minutes
         try:
-            check_script(json.loads(json.dumps(bad)), 300 if bad is raw else 55, "long" if bad is raw else "short")
+            check_script(json.loads(json.dumps(bad)), 300 if bad is raw else 50, "long" if bad is raw else "short")
             raise AssertionError(f"accepted a bad script ({why})")
         except ValueError as err:
             assert why in str(err), err
@@ -683,7 +717,9 @@ def self_test():
         assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] and S["show"] == "type" for S in scenes)
     assert check_niches([{"niche": "Animals", "sub_niche": "Prehistoric fish", "topics": ["The armored fish", 3]}, {"niche": "x"}]) == \
         [{"niche": "Animals", "sub_niche": "Prehistoric fish", "why": "", "topics": ["The armored fish"]}]
-    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (121, 147)
+    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (132, 160)
+    lo40, hi40 = word_range(40, "short")                 # 3.1 words/s: a 40 s Short is about 124 words, 117 to 142
+    assert (lo40, hi40) == (117, 142) and lo40 <= 124 <= hi40
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
     assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.043 and rate_fix(59, 60, 70) == 0.967 and \
@@ -694,8 +730,22 @@ def self_test():
     shown = dict(raw, scenes=[dict(raw["scenes"][0], show="bogus"), dict(raw["scenes"][1], show="chart", data={"values": [1, "x"]}),
                               dict(raw["scenes"][2], show="chart", art="", data={"title": "T", "values": [1, 2, 3], "labels": ["a", "b", "c"]}),
                               dict(raw["scenes"][3], show="type", art="")])
-    sp4 = check_script(json.loads(json.dumps(shown)), 55, "short")
+    sp4 = check_script(json.loads(json.dumps(shown)), 50, "short")
     assert [s["show"] for s in sp4["scenes"]] == ["art", "art", "chart", "type"] and sp4["scenes"][2]["data"]["values"] == [1, 2, 3]
+    # the show rules: [type, type] -> [type, art]; a Short of only drawings gets its hook scene as words; too many type -> art
+    twice = dict(raw, scenes=[dict(raw["scenes"][0], show="type"), dict(raw["scenes"][1], show="type")] + raw["scenes"][2:])
+    assert [s["show"] for s in check_script(json.loads(json.dumps(twice)), 50, "short")["scenes"]] == ["type", "art", "art", "art"]
+    assert [s["show"] for s in sp["scenes"]] == ["type", "art", "art", "art"]
+    many = dict(raw, scenes=[dict(raw["scenes"][0], show="type" if i % 2 == 0 else "art", beats=[dict(beat, text="It had no teeth at all, not one."), beat])
+                             for i in range(6)])                                                   # 6 scenes of 20 words: 3 type, 2 allowed
+    assert [s["show"] for s in check_script(json.loads(json.dumps(many)), 35, "short")["scenes"]] == ["type", "art", "type", "art", "art", "art"]
+    for bad, why in ((dict(twice, scenes=[twice["scenes"][0], dict(twice["scenes"][1], art="")] + twice["scenes"][2:]), "repeats the 'type' show"),
+                     (dict(raw, scenes=[dict(raw["scenes"][0], beats=[dict(beat, text="Why did this armored fish have no teeth?")] + raw["scenes"][0]["beats"][1:])] + raw["scenes"][1:]), "hook")):
+        try:
+            check_script(json.loads(json.dumps(bad)), 50, "short")
+            raise AssertionError(f"accepted a bad script ({why})")
+        except ValueError as err:
+            assert why in str(err), err
     lf_plan.lines_of(sp4)
     got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
     assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]

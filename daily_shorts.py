@@ -61,7 +61,7 @@ DEFAULTS = {
     "voice_master": True,               # warmth, presence and a gentle compressor, so a synthetic voice sounds recorded
     "sfx_level": "subtle",              # sound effects: off, subtle (every other cut + big numbers) or full
                                         # (the "Multilingual" voices stall on the free Edge TTS service)
-    "voice_rate": 1.05,                 # 1.0 = normal; 1.05 is lively without rushing
+    "voice_rate": 1.1,                  # 1.0 = normal; 1.05 is lively without rushing; 1.1 for the 3.1 words/s explainer Shorts
     "script_rules": (
         "Write 150-165 words (about 63-69 seconds when spoken at this pace). "
         "Intense, emotionally gripping, and razor-sharp—like revealing a forbidden psychological truth that hits right where it hurts. "
