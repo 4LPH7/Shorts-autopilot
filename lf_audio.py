@@ -50,8 +50,8 @@ def sfx_plan(scenes):
                 hits.append((round(t0 + e["t"], 3), "", ""))
         extras += [(round(t0 + t, 3), n, 0.0) for t, n in picture_sounds(s)]
         t0 += s["dur"]
-    last = scenes[-1].get("caps") if scenes else None
-    if last:
+    last = scenes[-1].get("caps") if scenes and scenes[-1].get("show") else None
+    if last:                                                   # explainers only: a cast film ends on its own beat
         extras.append((round(t0 - scenes[-1]["dur"] + last[-1]["t"], 3), "ping", 0.0))
     return cuts, hits, extras
 
@@ -81,7 +81,10 @@ def picture_sounds(s):
 
 
 def pivot_time(scenes):
-    """When the narration turns ("You see," / "Here's the trick") on the film's clock, from the word-timed captions; None if it never does."""
+    """When an explainer's narration turns ("You see," / "Here's the trick") on the film's clock, from the word-timed
+    captions; None if it never does, or for a cast film (no scene has a "show"), where anyone may say "you see"."""
+    if not any(s.get("show") for s in scenes):
+        return None
     seq, t0 = [], 0.0
     for s in scenes:
         for c in s.get("caps", []):

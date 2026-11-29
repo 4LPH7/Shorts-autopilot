@@ -79,8 +79,9 @@ def run():
     assert runs[0] == [0.0, 0] and any(st == 2 for _, st in runs) and runs[-1][1] == 0 and all(0 <= st <= 2 for _, st in runs)
     entries = [("a.mp3", "s", "loud, EDM"), ("b.mp3", "s", "calm, piano"), ("c.mp3", "s", "")]
     assert lf_audio.pick_music(entries, 2)[0] == "b.mp3" and len(set(lf_audio.pick_music(entries, 5))) == 3
-    cuts, hits, _ = lf_audio.sfx_plan([{"dur": 5, "cover_in": "fade", "events": []}, {"dur": 6, "cover_in": "wipe", "events": [{"do": "card", "t": 1.0, "kind": "stat"}]}])
-    assert cuts == [5.2] and hits == [(6.0, "", "")]
+    cuts, hits, extras = lf_audio.sfx_plan([{"dur": 5, "cover_in": "fade", "events": [], "caps": [{"t": 1.0, "d": 1, "text": "hi"}]},
+                                            {"dur": 6, "cover_in": "wipe", "events": [{"do": "card", "t": 1.0, "kind": "stat"}], "caps": [{"t": 2.0, "d": 1, "text": "bye"}]}])
+    assert cuts == [5.2] and hits == [(6.0, "", "")] and extras == []          # a cast film: no picture sounds, no payoff chime
     # an explainer Short: moving seams get whooshes, the picture gets its sounds, the music stops for the pivot
     cap = lambda t, text: {"t": t, "d": 0.9, "text": text, "words": [{"w": w, "t": round(t + 0.25 * i, 3)} for i, w in enumerate(text.split())]}
     short = [{"dur": 7.0, "cover_in": "cut", "show": "type", "events": [], "caps": [cap(0.15 + k, "Stores hide prices") for k in range(6)]},
@@ -97,6 +98,7 @@ def run():
         events = sound.plan_sfx(total, cuts, hits, "subtle", seed, extras)
         assert len(events) / total >= 0.6 and any(n.startswith("whoosh") for _, n, _ in events), (seed, events)
     assert lf_audio.pivot_time(short) == 7.3 and lf_audio.pivot_time(short[2:]) is None
+    assert lf_audio.pivot_time([{k: v for k, v in s.items() if k != "show"} for s in short]) is None     # a cast film keeps its music
     import tempfile
     from pathlib import Path
     with tempfile.TemporaryDirectory() as tmp:                 # a 6 s mix (no render): the music drops out for the pivot
