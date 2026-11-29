@@ -548,7 +548,14 @@ def build(film):
 def used_topics():
     import daily_shorts as e
     used = e.HISTORY.read_text(encoding="utf-8").splitlines() if e.HISTORY.exists() else []
-    return used + [f.meta.get("topic", "") for f in lf.list_films()]
+    import story_short
+    shorts = []                                   # Shorts not yet uploaded (being made, or waiting in Review) count as used too
+    for p in story_short.SHORTS.glob("*/film.json"):
+        try:
+            shorts.append(json.loads(p.read_text(encoding="utf-8")).get("topic", ""))
+        except (OSError, ValueError):
+            continue
+    return used + [f.meta.get("topic", "") for f in lf.list_films()] + [t for t in shorts if t]
 
 
 def run_short(film, settings, ask_llm, quality="looks"):
