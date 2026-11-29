@@ -316,7 +316,8 @@ def rate_fix(total, lo, hi):
     when no rate inside RATE_FIX would (the script itself is too long or too short)."""
     if lo <= total <= hi:
         return 1.0
-    fix = round(total / ((lo + hi) / 2), 3)
+    # aim at the nearest length inside the window (1 s in from its edge), not its middle: the smallest change that lands it
+    fix = round(total / min(hi - 1, max(lo + 1, total)), 3)
     return fix if RATE_FIX[0] <= fix <= RATE_FIX[1] else None
 
 
@@ -662,7 +663,8 @@ def self_test():
     assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (109, 147)
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
-    assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.108 and rate_fix(59, 60, 70) == 0.908 and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None
+    assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.043 and rate_fix(59, 60, 70) == 0.967 and \
+        rate_fix(34, 35, 45) == 0.944 and rate_fix(47, 35, 45) == 1.068 and rate_fix(50, 60, 70) is None and rate_fix(90, 60, 70) is None
     # how a scene is shown: an unknown "show" is the drawing; a chart without numbers falls back; a missing drawing shows its words
     shown = dict(raw, scenes=[dict(raw["scenes"][0], show="bogus"), dict(raw["scenes"][1], show="chart", data={"values": [1, "x"]}),
                               dict(raw["scenes"][2], show="chart", art="", data={"title": "T", "values": [1, 2, 3], "labels": ["a", "b", "c"]}),
