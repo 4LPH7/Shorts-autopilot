@@ -9,7 +9,8 @@
     F: "font-family:'Nunito',sans-serif;",           // the flat look's type
     GOLD: '#ffcc33',                                  // the flat look's highlight
     CARD_INK: '#14183a', CARD_PAPER: '#fffdf5', CARD_RED: '#e0475b', CARD_GREEN: '#3fa66a', CARD_BLUE: '#4a7bd6',   // cards.js
-    SIGNAL_RED: '#c8102e', COLLAGE_INK: '#1b1a17',    // the collage look (art.js): red is for one thing, ink is the type
+    SIGNAL_RED: '#c8102e', COLLAGE_INK: '#1b1a17', HILITE: '#ffe14d',   // HILITE: the highlighter pen over a sentence's key word
+   // the collage look (art.js): red is for one thing, ink is the type
     SERIF: "font-family:'Playfair Display',Georgia,serif;",
     TYPER: "font-family:'IBM Plex Mono',monospace;font-weight:600;",
   };

@@ -15,7 +15,7 @@
   // serif for words and a typewriter for labels, like a paper-cut documentary).
   const RED = g.Tokens.SIGNAL_RED, INK = g.Tokens.COLLAGE_INK;
   const pal = (S) => S.look === 'collage'
-    ? { f: SERIF, ink: INK, sub: '#5b5140', bar: '#2a2824', hot: RED, axis: '#5b5140', shadow: '', mark: `background:${RED};color:#fbf8ef;padding:0 .16em;` }
+    ? { f: SERIF, ink: INK, sub: '#5b5140', bar: '#2a2824', hot: RED, axis: '#5b5140', shadow: '', mark: `background:linear-gradient(${g.Tokens.HILITE},${g.Tokens.HILITE}) no-repeat 0 68%/100% 56%;padding:0 .14em;` }
     : { f: F, ink: '#fff', sub: '#c9d4f5', bar: '#7fb2ff', hot: GOLD, axis: '#aab4d4', shadow: 'text-shadow:0 6px 28px rgba(0,0,0,.45);', mark: `color:${GOLD};` };
   const PAPER = '<div style="position:absolute;inset:0;background:#e2d6b8 url(assets/paper.jpg) center/cover"></div>';
   const torn = (n, edge) => {                              // a clip-path with one torn edge ('r' right, 'b' bottom), the same every render
@@ -63,6 +63,7 @@
       tl.set(d, { opacity: 0 }, c.t + c.d);
       const step = Math.min(0.22, (c.d * 0.7) / Math.max(1, words.length));
       [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: size * 0.35 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out' }, c.t + i * step));
+      if (S.look === 'collage') tl.fromTo(d.lastChild, { backgroundSize: '0% 56%' }, { backgroundSize: '100% 56%', duration: 0.32, ease: 'power3.out' }, c.t + (words.length - 1) * step + 0.22);   // the pen sweeps the key word
     });
   }
   // show "chart": S.data = {title, values, labels} as full-frame bars that grow one after another, the last one in gold

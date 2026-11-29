@@ -45,6 +45,10 @@ PREMIUM_MAP = {
                 "female-bright": ("English_Graceful_Lady", 0.03), "child": ("English_Graceful_Lady", 0.05),
                 "elder-male": ("English_Deep-VoicedGentleman", -0.06), "elder-female": ("English_Wiselady", -0.05)},
 }
+# The same cast in Kokoro, which runs on this PC: no network, so it is also what a film falls back to when Edge is down.
+KOKORO_MAP = {"narrator-deep": "am_fenrir", "narrator-warm": "am_michael", "male-deep": "am_fenrir", "male-warm": "am_michael",
+              "male-young": "am_puck", "female-warm": "af_heart", "female-bright": "af_bella", "child": "af_bella",
+              "elder-male": "am_fenrir", "elder-female": "af_heart"}
 CHARACTER_STYLE = {"male-deep": "a deep-voiced, grounded man", "male-warm": "a warm, friendly man", "male-young": "an energetic young man",
                    "female-warm": "a warm, kind woman", "female-bright": "a bright, lively young woman", "child": "a curious, excited child",
                    "elder-male": "a slow, kindly old man", "elder-female": "a gentle, wise old woman"}
@@ -85,6 +89,21 @@ def premium_fetch(plan, job):
             raise RuntimeError("Gemini's free tier allows 10 voice requests a day per model and a film needs one per sentence: "
                                "enable billing on the key, or choose another voice engine for films") from err
         raise
+
+
+def kokoro_fetch(plan, job):
+    """Every sentence from Kokoro on this PC: {(line, sentence): (sound file, 1.0, None)}. Parts are kept, like Edge's."""
+    import soundfile as sf
+    parts, base, out = Path(job["out_dir"]) / "parts", float(job.get("rate", 1.0)), {}
+    for li, si, text, _ in plan:
+        vtype = job["lines"][li]["voice_type"]
+        voice, rate = KOKORO_MAP.get(vtype, "am_michael"), base * (1 + VOICE_MAP[vtype][1])
+        src = parts / f"{li}-{si}-{zlib.crc32(f'kokoro|{voice}|{rate:.4f}|{text}'.encode()):08x}.wav"
+        if not src.exists():
+            samples, sr = narrate.kokoro_sentence(text, voice, rate, job["models_dir"])
+            sf.write(str(src), samples, sr)
+        out[(li, si)] = (src, 1.0, None)
+    return out
 
 
 # A character's emotion colours their voice a little (the narrator stays even): Edge (speed factor, pitch shift in Hz),
@@ -263,6 +282,8 @@ def speak(job):
     fetched = {}                                                 # (line, sentence) -> (sound file, tempo, words or None)
     if job.get("engine", "edge") in PREMIUM_MAP:
         fetched = premium_fetch(plan, job)
+    elif job.get("engine") == "kokoro":
+        fetched = kokoro_fetch(plan, job)
     else:
         for (li, si, _, _), (src, words) in zip(plan, asyncio.run(fetch())):
             fetched[(li, si)] = (src, 1.0, words or None)        # a sentence Edge gave no word times for is estimated
@@ -272,6 +293,8 @@ def speak(job):
         pcm, cut = narrate.trim(narrate.to_pcm(src, job["ffmpeg"], tempo=tempo))
         if words:                                                # word times follow the trim and the tempo change
             words = [(w, max(0.0, s / tempo - cut), max(0.0, e / tempo - cut)) for w, s, e in words]
+        if not words and job.get("engine") == "kokoro" and job.get("models_dir"):      # Kokoro gives no word times: Whisper hears them
+            words = narrate.whisper_listen(pcm, job["models_dir"])[0]
         pcm_of[(li, si)] = (narrate.level_match(pcm), text, kind, words or estimate_words(text, pcm))
     report, weak = [], []
     for li, ln in enumerate(job["lines"]):

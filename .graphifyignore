@@ -1,2 +1,4 @@
 # third-party skill code copied from other repos; keep the graph about this project
 .claude/skills/
+# local Python install-manager runtime (untracked); not project code
+Python/

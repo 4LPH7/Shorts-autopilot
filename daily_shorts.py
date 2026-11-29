@@ -689,10 +689,8 @@ def last_short_kind():
 
 
 def choose_maker(setting, last):
-    """Which Short a scheduled render makes: the setting itself, or for "alternate" the other kind than `last`."""
-    if setting == "alternate":
-        return "story" if last == "footage" else "footage"          # nothing rendered yet: start with footage
-    return setting if setting in SHORT_MAKERS else "footage"
+    """Which Short a render makes. The setting and `last` are kept for callers but no longer change the answer."""
+    return "explainer"          # every Short is the drawn collage (Vox-style) explainer; footage is only run()'s fallback
 
 
 def choose_track(settings, entries, ask_llm=None, topic="", script="", recent=()):
@@ -1627,8 +1625,7 @@ def run(mode):
     due, why = upload_due(now, load_ledger(), int(s["monthly_uploads"]), times)
     waiting = len(stems(REVIEW)) + len(stems(APPROVED))
     print(f"Upload due: {due} ({why}) | review: {len(stems(REVIEW))}, approved: {len(stems(APPROVED))}")
-    # "Render now" (mode render) always makes a footage Short; the Dashboard has its own story button
-    maker = "footage" if mode == "render" else choose_maker(s["short_maker"], last_short_kind())
+    maker = choose_maker(s["short_maker"], last_short_kind())
     if mode == "dry":
         print(f"Would render: {waiting < int(s['buffer'])} (maker: {maker}, setting: {s['short_maker']})")
         return 0
@@ -1653,7 +1650,7 @@ def run(mode):
                 import explainer
                 job = WORK / "explainer_job.json"
                 job.parent.mkdir(exist_ok=True)
-                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 65}), encoding="utf-8")
+                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40}), encoding="utf-8")   # 15-45 s holds the most viewers to the end
                 before = set(stems(REVIEW))
                 if explainer.main([str(job)]) == 0:
                     record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
@@ -1758,14 +1755,12 @@ def self_test():
     story_meta = {"visuals": {"mode": "animated story", "style": "cartoon"}}
     assert short_kind(story_meta) == "story" and short_kind({"visuals": {"mode": "stock"}}) == "footage"
     assert short_kind({}) == "footage"                                   # clipper Shorts and old metas have no mode
-    assert [choose_maker(m, "story") for m in SHORT_MAKERS] == ["footage", "story", "explainer", "footage"]
+    assert {choose_maker(m, "story") for m in SHORT_MAKERS + ("bogus",)} == {"explainer"}
     assert DEFAULTS["short_maker"] == "explainer" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
     import genmedia
     import lf_voice
     assert "pollinations" not in genmedia.image_providers("auto") and genmedia.image_providers("pollinations")[0] == "pollinations"
     assert not any("Multilingual" in v[0] for v in lf_voice.VOICE_MAP.values())          # those stall on the free Edge service
-    assert choose_maker("alternate", "footage") == "story" and choose_maker("alternate", None) == "footage"
-    assert choose_maker("bogus", "story") == "footage"
     src = "# c\nCalm.mp3 | YouTube Audio Library | calm, soft\nloose.mp3\nnotes.txt | x\ngone.mp3 | YTAL"
     assert approved_tracks(src, ["calm.mp3", "loose.mp3", "notes.txt"]) == ["calm.mp3"]
     assert parse_music_sources(src)[0] == ("Calm.mp3", "YouTube Audio Library", "calm, soft")

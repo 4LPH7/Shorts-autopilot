@@ -147,6 +147,8 @@ def film_voice_engine():
         # ponytail: Gemini's free tier is 10 voice requests a day and a film needs one per sentence, so films speak with
         # Edge and the day's requests stay with the Shorts. With billing on the key, a films-only engine setting goes here.
         return "edge", ""
+    if engine == "kokoro":                                 # voice_film falls back to Edge's map only if the model is missing
+        return "kokoro", ""
     if engine in lf_voice.PREMIUM_MAP and genmedia.has(engine):
         return engine, s.get("voice_style", "")
     return "edge", ""
@@ -164,12 +166,18 @@ def voice_film(film, rate=1.0, engine=None):
     job = out / "job.json"
     engine, style = (engine, "") if engine else film_voice_engine()
     import voices
-    job.write_text(json.dumps({"lines": lines, "out_dir": str(out), "ffmpeg": footage.ffmpeg_exe(), "rate": rate, "engine": engine,
-                               "models_dir": str(voices.MODELS),
-                               "style": style, "parallel": 1 if engine == "gemini" else 3}), encoding="utf-8")
-    film.say(f"speaking {len(lines)} lines in {len(sp['cast']) + 1} voices ({engine})", 0.1)
-    r = subprocess.run([str(AUDIO_PY), str(HERE / "lf_voice.py"), str(job)], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       env={**os.environ, **ENV}, timeout=3600 * 3, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | BELOW_NORMAL)
+
+    def speak(engine):
+        job.write_text(json.dumps({"lines": lines, "out_dir": str(out), "ffmpeg": footage.ffmpeg_exe(), "rate": rate, "engine": engine,
+                                   "models_dir": str(voices.MODELS),
+                                   "style": style, "parallel": 1 if engine == "gemini" else 3}), encoding="utf-8")
+        film.say(f"speaking {len(lines)} lines in {len(sp['cast']) + 1} voices ({engine})", 0.1)
+        return subprocess.run([str(AUDIO_PY), str(HERE / "lf_voice.py"), str(job)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              env={**os.environ, **ENV}, timeout=3600 * 3, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | BELOW_NORMAL)
+    r = speak(engine)
+    if r.returncode and engine == "edge" and voices.available("kokoro")[0]:     # Edge is online and sometimes stalls: Kokoro is on this PC
+        engine = "kokoro"
+        r = speak(engine)
     if r.returncode:
         raise RuntimeError(f"voices failed: {(r.stderr or r.stdout)[-500:].strip()}")
     try:                                                  # the last line lf_voice prints: what it made, and the lines Whisper misheard

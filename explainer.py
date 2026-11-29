@@ -23,7 +23,7 @@ import lf_screenplay as sc
 import longform as lf
 
 WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canvas: the frame itself, so nothing is cropped
-LENGTHS = {"short": (30, 70), "long": (60, 600)}             # seconds the app accepts
+LENGTHS = {"short": (20, 70), "long": (60, 600)}            # seconds the app accepts
 WORDS_PER_SECOND = {"short": 2.85, "long": 2.85}               # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
 SHOWS = ("art", "draw", "type", "chart")                    # how a scene is pictured (longform/kit/art.js)
 RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
@@ -83,10 +83,15 @@ def script_prompt(topic, seconds, fmt, lessons=""):
               if fmt == "short" else "then one closing line that invites a comment")
     extra = (', {"kind":"compare","left":{"title":"Myth","items":["..."]},"right":{"title":"Reality","items":["..."]}}, '
              '{"kind":"chart","title":"...","values":[3,5,9],"labels":["a","b","c"]}') if fmt == "long" else ""
+    tall = """
+- A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail. The hook is a bold claim or a surprising question that opens a curiosity gap the rest must close; the first scene's picture already shows the strange thing, moving.
+- Shape it Hook, Progression, Climax: every beat after the hook delivers one step of what the hook promised, and the single best fact comes last, not first.
+- No dead second: no greeting, no 'in this video', no recap, no filler words, no sentence that only sets up the next. Most sentences 10 words or fewer.
+- A pattern interrupt every beat: a new "cam" on every beat, and a new scene every 8 to 10 seconds.""" if fmt == "short" else ""
     return f"""You write faceless animated explainer videos for YouTube: one calm, curious narrator over flat 2D vector illustrations that move gently, with a fact card now and then. {kind} Original writing only.
 Topic: {topic}
 {lessons}
-Rules:
+Rules:{tall}
 - About {int(seconds * WORDS_PER_SECOND[fmt])} spoken words in total (never under {lo} or over {hi}), in about {scene_count(seconds, fmt)} scenes. A scene is one illustration held for 2 to 4 beats; a beat is one or two spoken sentences, under 30 words.
 - Shape: the first beat is the hook (under 12 words, the most surprising true thing); then explain step by step, one idea per scene, with concrete numbers, sizes and comparisons people can picture ('as heavy as a great white shark'); one twist ('here is the strange part'); an ending that pays off the hook {ending}.
 - Facts: only what you are confident is true; where experts disagree, say so ('scientists think', 'about'). List every real-world claim the script makes in "claims" and set "check": true on any you are not certain of, so a person verifies it before upload.
@@ -533,7 +538,8 @@ def used_topics():
 def run_short(film, settings, ask_llm, quality="looks"):
     """A vertical explainer from where it stopped, into Review (story_short.finish writes the Review pair)."""
     import story_short
-    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.05)) * film.meta.get("rate_fix", 1), "edge"),
+    steps = {"new": lambda: write(film, ask_llm), "screenplay": lambda: lf.voice_film(film, float(settings.get("voice_rate", 1.05)) * film.meta.get("rate_fix", 1),
+                                                                                       "kokoro" if (film.meta.get("voice_engine") == "kokoro" or settings.get("voice_engine") == "kokoro") else "edge"),
              "voiced": lambda: build(film), "built": lambda: lf.render_film(film, quality), "rendered": lambda: story_short.finish(film, settings)}
     try:
         while film.meta["stage"] in steps:
@@ -573,8 +579,11 @@ def main(args):
     else:
         job = json.loads(Path(words[0]).read_text(encoding="utf-8")) if words and words[0].lower().endswith(".json") else {"topic": " ".join(words)}
         fmt = job.get("format") if job.get("format") in WORLD else "short"
-        film = new_film(str(job.get("topic") or "").strip()[:200], fmt, int(job.get("seconds") or (65 if fmt == "short" else 180)),
+        film = new_film(str(job.get("topic") or "").strip()[:200], fmt, int(job.get("seconds") or (40 if fmt == "short" else 180)),
                         str(job.get("niche") or "").strip()[:120], bool(job.get("gates")), job.get("look") or "collage")
+        if job.get("voice_engine") == "kokoro":                              # this one job speaks offline, whatever Settings say
+            s = {**s, "voice_engine": "kokoro"}
+            film.update(voice_engine="kokoro")
     print(f"Explainer ({film.meta['format']}): {film.meta['topic'] or film.meta['niche'] or 'a new topic'} ({film.dir.name})")
     quality = "draft" if "--draft" in args else "looks"
     try:
