@@ -70,7 +70,8 @@ def scene_count(seconds, fmt):
 def word_range(seconds, fmt):
     want = seconds * WORDS_PER_SECOND[fmt]
     if fmt == "short":                                   # tight: a Short has 10 seconds of slack, not minutes
-        return max(50, int(want * 0.85)), min(190, int(want * 1.15))
+        # the floor is tight: a 40 s Short of 96 words ran 34.9 s even slowed to 0.9x (2026-11-29)
+        return max(50, int(want * 0.95)), min(190, int(want * 1.15))
     return int(want * 0.75), int(want * 1.25)
 
 
@@ -682,7 +683,7 @@ def self_test():
         assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] and S["show"] == "type" for S in scenes)
     assert check_niches([{"niche": "Animals", "sub_niche": "Prehistoric fish", "topics": ["The armored fish", 3]}, {"niche": "x"}]) == \
         [{"niche": "Animals", "sub_niche": "Prehistoric fish", "why": "", "topics": ["The armored fish"]}]
-    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (109, 147)
+    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (121, 147)
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
     assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.043 and rate_fix(59, 60, 70) == 0.967 and \
