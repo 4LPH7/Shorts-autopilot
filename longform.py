@@ -388,8 +388,8 @@ def mix_film(film, scenes, settings, tracks=2):
         t0 += s["dur"]
     raw = lf_audio.voice_track(film.dir / "voice", starts, total, audio / "voice_raw.wav")
     voice = sound.master_voice(raw, audio / "voice.wav", film.meta.get("voice_engine", "edge"))     # each engine has its own chain
-    cuts, hits = lf_audio.sfx_plan(scenes)
-    sfx, _ = sound.sfx_track(audio / "sfx.wav", total, cuts, hits, settings.get("sfx_level", "subtle"), seed=len(film.id))
+    cuts, hits, extras = lf_audio.sfx_plan(scenes)
+    sfx, _ = sound.sfx_track(audio / "sfx.wav", total, cuts, hits, settings.get("sfx_level", "subtle"), seed=len(film.id), extras=extras)
     music, used_music = None, []
     if settings.get("music_mode", "auto") != "none":
         import daily_shorts as e
@@ -398,7 +398,7 @@ def mix_film(film, scenes, settings, tracks=2):
         if files:
             music = lf_audio.music_track(files, total, audio / "music.wav", audio)
             used_music = [(f.name, {n: s_ for n, s_, _ in entries}.get(f.name, "")) for f in files]
-    mixed = lf_audio.mix(voice, sfx, music, audio / "mix.wav", float(settings.get("lf_music_gain", 0.32)))
+    mixed = lf_audio.mix(voice, sfx, music, audio / "mix.wav", float(settings.get("lf_music_gain", 0.32)), lf_audio.pivot_time(scenes))
     joined = lf_audio.mux(out / "silent.mp4", mixed, out / "joined.mp4")
     film.say("matching the loudness to YouTube", 0.6)
     final = sound.normalize_video_audio(joined, out / "final.mp4")

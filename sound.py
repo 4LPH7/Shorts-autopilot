@@ -121,10 +121,24 @@ def ping(dur=0.9, hz=1318.5, peak_db=-23):
     return normalise(x * np.minimum(t / 0.004, 1), peak_db)
 
 
+def tick(dur=0.05, seed=5, peak_db=-24):
+    """A dry click: bright noise and a 2.4 kHz blip, gone in a few milliseconds (a word popping on, a bar growing)."""
+    t = np.arange(int(dur * SR), dtype=np.float32) / SR
+    x = sweep_noise(dur, 6000, 6000, 2.0, seed) * np.exp(-t * 200) * 0.8 + np.sin(2 * np.pi * 2400 * t) * np.exp(-t * 150) * 0.4
+    return normalise(x * np.minimum(t / 0.001, 1), peak_db)
+
+
+def scribble(dur=0.18, seed=6, peak_db=-24):
+    """One stroke of a marker: 1.5-6 kHz noise fluttering at 30 Hz. A run of them is a drawing being made."""
+    t = np.arange(int(dur * SR), dtype=np.float32) / SR
+    return normalise(sweep_noise(dur, 3000, 3000, 2.0, seed) * (0.5 + 0.5 * np.sin(2 * np.pi * 30 * t)) * np.sin(np.pi * t / dur), peak_db)
+
+
 SOUNDS = {"whoosh": whoosh, "whoosh_down": lambda: whoosh(0.5, False, 4), "impact": impact, "riser": riser,
-          "pop": pop, "ping": ping}
+          "pop": pop, "ping": ping, "tick": tick, "scribble": scribble}
 # seconds from the start of each sound to its moment of impact: the plan places sounds so that moment lands on the beat
-PEAK_AT = {"whoosh": 0.36, "whoosh_down": 0.18, "impact": 0.0, "riser": 1.5, "pop": 0.0, "ping": 0.0}
+PEAK_AT = {"whoosh": 0.36, "whoosh_down": 0.18, "impact": 0.0, "riser": 1.5, "pop": 0.0, "ping": 0.0, "tick": 0.0, "scribble": 0.09}
+BEDS = ("tick", "scribble")      # quiet texture under the picture (-24 dB): never crowds a hit, so the spacing rule skips it
 
 
 def make(name):
@@ -133,27 +147,30 @@ def make(name):
 
 # ---- The sound design plan ------------------------------------------------------------------------
 
-GAP = 1.4            # seconds between effects: sound design is restraint
-EDGE = 1.0           # nothing in the first or last second but the voice (and the optional intro whoosh)
+GAP = 0.8            # seconds between effects: sound design is restraint
+EDGE_IN = 0.3        # the hook may get a hit almost at once
+EDGE_OUT = 1.0       # nothing in the last second but the voice
 
 
-def plan_sfx(total, cut_times, callouts, level="subtle", seed=0):
+def plan_sfx(total, cut_times, callouts, level="subtle", seed=0, extras=()):
     """[(start_s, sound, gain_db)]: effects only where they mean something and never crowding the voice.
 
     subtle: a whoosh into about every other cut (its swell peaks on the cut) and a hit on every big number.
     full:   a whoosh into every cut, an intro whoosh, and a riser that builds into the first big number.
-    A hit wins over a whoosh near it, and effects are at least GAP seconds apart."""
+    A hit wins over a whoosh near it, and effects are at least GAP seconds apart.
+    extras: [(peak_s, sound, gain_db)] the picture asks for; BEDS go in as they are, other sounds take their turn like a whoosh."""
     if level not in ("subtle", "full") or total < 5:
         return []
     rng = random.Random(seed)
-    events = [(s, "impact", 0.0, 2) for s, _, _ in callouts if EDGE <= s <= total - EDGE]
+    events = [(s, "impact", 0.0, 2) for s, _, _ in callouts if EDGE_IN <= s <= total - EDGE_OUT]
+    events += [(p - PEAK_AT[n], n, g, 1) for p, n, g in extras if n not in BEDS and 0 <= p <= total]
     if level == "full" and events:
         first = min(e[0] for e in events)
         if first >= 3.0:
             events.append((first - PEAK_AT["riser"], "riser", -2.0, 1))
     parity, flip = rng.randrange(2), rng.random() < 0.5
     for k, t in enumerate(cut_times):
-        if not (EDGE <= t <= total - EDGE) or (level == "subtle" and k % 2 != parity):
+        if not (EDGE_IN <= t <= total - EDGE_OUT) or (level == "subtle" and k % 2 != parity):
             continue
         name = "whoosh" if (k % 2 == 0) != flip else "whoosh_down"
         events.append((t - PEAK_AT[name], name, -2.0, 0))
@@ -164,6 +181,7 @@ def plan_sfx(total, cut_times, callouts, level="subtle", seed=0):
     for start, name, gain, prio in events:
         if not any(clash((start, name), (s, n)) for s, n, _ in kept):
             kept.append((start, name, gain))
+    kept += [(p - PEAK_AT[n], n, g) for p, n, g in extras if n in BEDS and 0 <= p < total]
     return sorted((round(max(0.0, s), 3), n, g) for s, n, g in kept)
 
 
@@ -204,9 +222,9 @@ def write_wav(x, path):
     return path
 
 
-def sfx_track(path, total, cut_times, callouts, level="subtle", seed=0):
+def sfx_track(path, total, cut_times, callouts, level="subtle", seed=0, extras=()):
     """Write the sound-effects track for a video; returns (path, events) or (None, []) when there is nothing to add."""
-    events = plan_sfx(total, cut_times, callouts, level, seed)
+    events = plan_sfx(total, cut_times, callouts, level, seed, extras)
     if not events:
         return None, []
     return write_wav(build_track(events, total), path), events
@@ -219,13 +237,14 @@ def normalize_video_audio(src, dest):
     import re
     import motion
     ffmpeg = footage.ffmpeg_exe()
+    peak = "alimiter=limit=0.8:level=disabled,"           # stray peaks shaved first (both passes: the measure must match)
     cmd = [ffmpeg, "-hide_banner", "-nostats", "-i", str(src), "-map", "0:a:0", "-af",
-           f"loudnorm={motion.LOUD}:print_format=json", "-f", "null", "-"]
+           f"{peak}loudnorm={motion.LOUD}:print_format=json", "-f", "null", "-"]
     found = re.search(r'\{[^{}]*"input_i"[^{}]*\}', footage.run(cmd, timeout=600).stderr, re.S)
     if not found:
         raise RuntimeError("couldn't measure the loudness")
     m = json.loads(found.group(0))
-    norm = (f"loudnorm={motion.LOUD}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:"
+    norm = (f"{peak}loudnorm={motion.LOUD}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:"
             f"measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,aresample=48000")
     r = footage.run([ffmpeg, "-y", "-v", "error", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
                      "-af", norm, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart",
@@ -255,7 +274,10 @@ def self_test():
     plan = plan_sfx(58.0, cuts, [(12.0, 14.0, "80%"), (31.0, 33.0, "$800")], "subtle", seed=3)
     peaks = sorted(s + PEAK_AT[n] for s, n, _ in plan)
     assert all(b - a >= GAP - 1e-6 for a, b in zip(peaks, peaks[1:])), plan
-    assert sum(n == "impact" for _, n, _ in plan) == 2 and all(EDGE - 0.4 <= p <= 58 - EDGE + 0.4 for p in peaks), plan
+    assert sum(n == "impact" for _, n, _ in plan) == 2 and all(EDGE_IN - 0.4 <= p <= 58 - EDGE_OUT + 0.4 for p in peaks), plan
+    # what the picture asks for: beds go in whole, a chime waits its turn behind a hit
+    ex = plan_sfx(58.0, cuts, [(12.0, 14.0, "80%")], "subtle", 3, [(5.0 + 0.2 * k, "tick", 0.0) for k in range(10)] + [(12.1, "ping", 0.0), (40.0, "ping", 0.0)])
+    assert sum(n == "tick" for _, n, _ in ex) == 10 and [s for s, n, _ in ex if n == "ping"] == [40.0], ex
     assert 6 <= len(plan) <= 16, len(plan)
     full = plan_sfx(58.0, cuts, [(12.0, 14.0, "80%")], "full", seed=3)
     assert len(full) >= len(plan_sfx(58.0, cuts, [(12.0, 14.0, "80%")], "subtle", seed=3)) and any(n == "riser" for _, n, _ in full)

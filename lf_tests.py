@@ -79,8 +79,33 @@ def run():
     assert runs[0] == [0.0, 0] and any(st == 2 for _, st in runs) and runs[-1][1] == 0 and all(0 <= st <= 2 for _, st in runs)
     entries = [("a.mp3", "s", "loud, EDM"), ("b.mp3", "s", "calm, piano"), ("c.mp3", "s", "")]
     assert lf_audio.pick_music(entries, 2)[0] == "b.mp3" and len(set(lf_audio.pick_music(entries, 5))) == 3
-    cuts, hits = lf_audio.sfx_plan([{"dur": 5, "cover_in": "fade", "events": []}, {"dur": 6, "cover_in": "wipe", "events": [{"do": "card", "t": 1.0, "kind": "stat"}]}])
+    cuts, hits, _ = lf_audio.sfx_plan([{"dur": 5, "cover_in": "fade", "events": []}, {"dur": 6, "cover_in": "wipe", "events": [{"do": "card", "t": 1.0, "kind": "stat"}]}])
     assert cuts == [5.2] and hits == [(6.0, "", "")]
+    # an explainer Short: moving seams get whooshes, the picture gets its sounds, the music stops for the pivot
+    cap = lambda t, text: {"t": t, "d": 0.9, "text": text, "words": [{"w": w, "t": round(t + 0.25 * i, 3)} for i, w in enumerate(text.split())]}
+    short = [{"dur": 7.0, "cover_in": "cut", "show": "type", "events": [], "caps": [cap(0.15 + k, "Stores hide prices") for k in range(6)]},
+             {"dur": 8.0, "cover_in": "slide", "show": "draw", "events": [], "caps": [cap(0.3, "You see, the"), cap(1.3, "shelf is rigged")]},
+             {"dur": 7.0, "cover_in": "zoom", "show": "chart", "data": {"values": [1, 2, 3, 4]}, "events": [], "caps": []},
+             {"dur": 8.0, "cover_in": "slide", "show": "art", "events": [], "caps": [cap(2.0, "a deal"), cap(6.5, "hide prices.")]},
+             {"dur": 7.0, "cover_in": "slide", "show": "art", "events": [], "caps": [cap(1.0, "so it goes")]}]
+    import sound
+    cuts, hits, extras = lf_audio.sfx_plan(short)
+    total = sum(s["dur"] for s in short)
+    assert cuts == [7.0, 15.0, 22.0, 30.0] and sum(n == "scribble" for _, n, _ in extras) == 15
+    assert sum(n == "tick" for _, n, _ in extras) == 6 * 3 + 4 and extras[-1] == (31.0, "ping", 0.0)      # the payoff chimes
+    for seed in range(4):
+        events = sound.plan_sfx(total, cuts, hits, "subtle", seed, extras)
+        assert len(events) / total >= 0.6 and any(n.startswith("whoosh") for _, n, _ in events), (seed, events)
+    assert lf_audio.pivot_time(short) == 7.3 and lf_audio.pivot_time(short[2:]) is None
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:                 # a 6 s mix (no render): the music drops out for the pivot
+        n = 6 * lf_audio.SR
+        sound.write_wav((1e-3 * np.random.default_rng(1).standard_normal(n)).astype(np.float32), Path(tmp) / "v.wav")   # a near-silent voice
+        sound.write_wav((0.5 * np.sin(2 * np.pi * 220 * np.arange(n) / lf_audio.SR)).astype(np.float32), Path(tmp) / "m.wav")
+        out = lf_audio.read_wav(lf_audio.mix(Path(tmp) / "v.wav", None, Path(tmp) / "m.wav", Path(tmp) / "x.wav", 1.0, stop=0.8))
+        rms = lambda a, b: float(np.sqrt(np.mean(out[int(a * lf_audio.SR):int(b * lf_audio.SR)] ** 2)))
+        assert rms(0.1, 0.7) > 0.2 and rms(1.15, 2.25) < 0.01 and rms(2.9, 3.5) > 0.2, (rms(0.1, 0.7), rms(1.15, 2.25), rms(2.9, 3.5))
     # the upload text
     for i in (1, 2):
         sp["scenes"][i]["chapter"] = True

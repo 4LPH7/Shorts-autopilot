@@ -3,6 +3,7 @@ line placed on one timeline and mastered), synthesised sound effects, one or two
 with the music ducked under the voice. Main-engine Python (numpy + ffmpeg), like sound.py."""
 
 import random
+import re
 import wave
 from pathlib import Path
 
@@ -35,16 +36,69 @@ def voice_track(voice_dir, starts, total, dest):
 
 
 def sfx_plan(scenes):
-    """(cut times, big-moment times) on the film's clock: scene changes that are not plain cuts, and number/stamp cards."""
-    cuts, hits, t0 = [], [], 0.0
+    """(cut times, big-moment times, extras) on the film's clock: scene changes that are not plain cuts, number/stamp
+    cards, and [(peak, sound, gain)] for what the picture does (longform/kit/art.js): a marker scribbling while a "draw"
+    scene is drawn, a tick as each "type" word pops on and as each chart bar grows, a chime on the last line's payoff."""
+    cuts, hits, extras, t0 = [], [], [], 0.0
     for s in scenes:
         if s.get("cover_in") in ("wipe", "fade") and t0 > 0:
             cuts.append(round(t0 + 0.2, 3))
+        if s.get("cover_in") in ("slide", "zoom") and t0 > 0:         # the move starts on the seam frame (stage.js)
+            cuts.append(round(t0, 3))
         for e in s["events"]:
             if e["do"] == "card" and e.get("kind") in ("stat", "stamp"):
                 hits.append((round(t0 + e["t"], 3), "", ""))
+        extras += [(round(t0 + t, 3), n, 0.0) for t, n in picture_sounds(s)]
         t0 += s["dur"]
-    return cuts, hits
+    last = scenes[-1].get("caps") if scenes else None
+    if last:
+        extras.append((round(t0 - scenes[-1]["dur"] + last[-1]["t"], 3), "ping", 0.0))
+    return cuts, hits, extras
+
+
+def picture_sounds(s):
+    """[(scene seconds, sound)] timed like art.js times the scene's show."""
+    show, dur = s.get("show"), s["dur"]
+    if show == "draw":                                         # the reveal runs from 0.25 s for min(55%, 7 s)
+        end = 0.25 + min(dur * 0.55, 7)
+        return [(0.25 + 0.3 * k, "scribble") for k in range(int((end - 0.25) / 0.3) + 1)]
+    if show == "type":
+        out = []
+        for c in s.get("caps", []):
+            n = len(str(c["text"]).split())
+            step = min(0.22, c["d"] * 0.7 / max(1, n))
+            out += [(c["t"] + i * step, "tick") for i in range(n)]
+        return out
+    if show == "chart":
+        vals = ((s.get("data") or {}).get("values") or [])[:8]
+        if len(vals) < 2:
+            return []
+        gap = min(0.6, max(0.2, (dur - 2) / len(vals)))
+        return [(0.6 + i * gap, "tick") for i in range(len(vals))]
+    if show == "line":                                         # the count runs while the line draws, 0.3-3.0 s
+        return [(round(0.3 + 0.15 * k, 3), "tick") for k in range(19)]
+    return []
+
+
+def pivot_time(scenes):
+    """When the narration turns ("You see," / "Here's the trick") on the film's clock, from the word-timed captions; None if it never does."""
+    seq, t0 = [], 0.0
+    for s in scenes:
+        for c in s.get("caps", []):
+            ws = c.get("words") or [{"w": w, "t": c["t"]} for w in str(c["text"]).split()]
+            seq += [(t0 + w["t"], re.sub(r"[^a-z']", "", w["w"].lower().replace("’", "'"))) for w in ws]
+        t0 += s["dur"]
+    said = [w for _, w in seq]
+    for i in range(len(said) - 1):
+        if said[i:i + 2] == ["you", "see"] or (said[i] in ("here's", "heres") and said[i + 1:i + 3] == ["the", "trick"]):
+            return round(seq[i][0], 3)
+    return None
+
+
+def music_stop(at):
+    """An ffmpeg volume expression: the music falls silent over 0.3 s from `at`, stays out until 1.5 s, returns over 0.4 s.
+    The floor is -60 dB, not 0: a music bed of exact zeros under a silent voice stalls sidechaincompress for good."""
+    return f"max(0.001,max(1-clip((t-{at})/0.3,0,1),clip((t-{at}-1.5)/0.4,0,1)))"
 
 
 def pick_music(entries, n=2, seed=0):
@@ -76,14 +130,16 @@ def music_track(files, total, dest, work):
     return dest
 
 
-def mix(voice, sfx, music, dest, music_gain=0.2):
-    """voice (+ effects) over music that dips whenever the voice speaks. Any of sfx/music may be None."""
+def mix(voice, sfx, music, dest, music_gain=0.2, stop=None):
+    """voice (+ effects) over music that dips whenever the voice speaks. Any of sfx/music may be None.
+    stop: seconds where the music drops out for the pivot line (music_stop)."""
     ins, graph = ["-i", str(voice)], ["[0:a]asplit=2[v1][v2]"]
     layers = ["[v2]"]
     n = 1
     if music:
         ins += ["-i", str(music)]
-        graph += [f"[{n}:a]volume={music_gain}[m]", "[m][v1]sidechaincompress=threshold=0.03:ratio=12:attack=20:release=500[md]"]
+        dead = f",volume='{music_stop(stop)}':eval=frame" if stop is not None else ""
+        graph += [f"[{n}:a]volume={music_gain}{dead}[m]", "[m][v1]sidechaincompress=threshold=0.03:ratio=12:attack=20:release=500[md]"]
         layers.append("[md]")
         n += 1
     else:
