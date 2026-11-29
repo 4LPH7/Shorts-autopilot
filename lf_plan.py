@@ -22,7 +22,7 @@ BEDS = {"hospital": {"x": 1540, "hips": 652, "face": -1, "color": "#8fc1e3"},
 WIDE = (sc.SLOTS, EDGE, 1920 - EDGE, APART)
 TALL = ({"far-left": 790, "left": 820, "center": 960, "right": 1100, "far-right": 1130}, 780, 1140, 175)
 SHORT_FRAME = [1080, 1920]
-TALL_LEAD, TALL_GAP, TALL_MIN_SHOT, TALL_CAPTION_WORDS = 0.12, 0.15, 2.2, 6     # the hook is heard at once; quick cuts; short captions
+TALL_LEAD, TALL_GAP, TALL_MIN_SHOT, TALL_CAPTION_WORDS, TALL_CAPTION_CHARS = 0.12, 0.15, 2.2, 3, 18    # the hook is heard at once; quick cuts; short captions
 
 
 STYLES = ("cartoon", "stick")
@@ -70,8 +70,53 @@ def spread(s, fixed=None, floor=WIDE):
     return xs
 
 
-def captions(beat, tm, t, who_label, color, most=16):
-    """One caption per sentence, timed from the voice; a sentence over `most` words is cut into even parts."""
+SMALL = {"a", "the", "to", "of", "in", "on", "and", "or", "but", "for", "with", "by", "it", "is", "like", "as", "so"}     # a caption never ends on one
+BREAKS, HOLD, TAIL_HOLD = ".,?!;", 0.5, 0.25
+
+
+def _bare(w):
+    return w.strip(".,;:!?\"“”()[]…").lower()
+
+
+def chunk_words(words, most=3, chars=18):
+    """Word-timed captions: [{w, t, e}] -> [{t, d, text, words: [{w, t}]}]. A chunk holds at most `most` words and
+    `chars` characters (one longer word stands alone), breaks after . , ? ! ; and never ends on a small word ("the",
+    "of", ...) unless punctuation ends it there. It starts with its first word and holds until the next chunk when
+    that comes within HOLD s of its last word, else TAIL_HOLD s past its last word: never two on screen at once."""
+    text = lambda g: " ".join(x["w"] for x in g)
+    groups, cur = [], []
+    for w in words:
+        if cur and (len(cur) >= most or len(text(cur + [w])) > chars):
+            keep, carry = cur, []
+            while len(keep) > 1 and _bare(keep[-1]["w"]) in SMALL and len(carry) + 2 <= most:     # "the" moves on with its noun
+                keep, carry = keep[:-1], [keep[-1]] + carry
+            groups.append(keep)
+            cur = carry
+            if cur and len(text(cur + [w])) > chars:      # ponytail: a small word too long to carry ends its chunk; rare
+                groups.append(cur)
+                cur = []
+        cur = cur + [w]
+        if w["w"][-1] in BREAKS:
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups.append(cur)
+    out = []
+    for i, g in enumerate(groups):
+        t0, end = g[0]["t"], g[-1]["e"]
+        nxt = groups[i + 1][0]["t"] if i + 1 < len(groups) else None
+        stop = nxt if nxt is not None and nxt - end <= HOLD else end + TAIL_HOLD
+        out.append({"t": t0, "d": round(max(0.0, stop - t0), 3), "text": text(g), "words": [{"w": x["w"], "t": x["t"]} for x in g]})
+    return out
+
+
+def captions(beat, tm, t, who_label, color, most=16, chars=90):
+    """Captions timed from the voice: word by word when the voice gave word times (chunk_words), else one per sentence,
+    a sentence over `most` words cut into even parts."""
+    if tm.get("words"):
+        shifted = [{**w, "t": round(t + w["t"], 3), "e": round(t + w["e"], 3)} for w in tm["words"]]
+        caps = chunk_words(shifted, most, chars)
+        return [{**c, "who": who_label if k == 0 else "", "color": color} for k, c in enumerate(caps)]
     out = []
     for sent in tm["sentences"]:
         words = sent["text"].split()
@@ -80,7 +125,7 @@ def captions(beat, tm, t, who_label, color, most=16):
         a, b = t + sent["start"], t + sent["end"]
         for k, part in enumerate(parts):
             lo = a + (b - a) * (k / len(parts))
-            out.append({"t": round(lo, 3), "d": round((b - a) / len(parts) + 0.2, 3), "text": " ".join(part), "who": who_label if k == 0 else "", "color": color})
+            out.append({"t": round(lo, 3), "d": round((b - a) / len(parts), 3), "text": " ".join(part), "who": who_label if k == 0 else "", "color": color})
     return out
 
 
@@ -143,10 +188,12 @@ def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
             ev.append({"do": "card", "t": round(t + 0.1, 3), "d": round(cd, 3), "side": side, **cue})
             card_end = t + 0.1 + cd
         label = cast[who]["name"] if who != "narrator" else ""
-        caps += captions(b, tm, t, label, colors.get(who, "#fff"), TALL_CAPTION_WORDS if tall else 16)
+        caps += captions(b, tm, t, label, colors.get(who, "#fff"), *((TALL_CAPTION_WORDS, TALL_CAPTION_CHARS) if tall else (16, 90)))
         t += d + gap + (0.2 if who != prev else 0)
         prev = who
-    if narrated:                                              # a new framing every ~3 s (Shorts) or ~8 s (films): the picture keeps moving
+    # a line's last caption may hold past the line's end: it gives way when the next line's first caption comes
+    caps = [{**c, "d": min(c["d"], round(n["t"] - c["t"], 3))} for c, n in zip(caps, caps[1:])] + caps[-1:]
+    if narrated:                                             # a new framing every ~3 s (Shorts) or ~8 s (films): the picture keeps moving
         times = sorted(e["t"] for e in ev if e["do"] == "shot")
         for c in caps:
             if c["t"] > lead + 0.2 and c["t"] - max([x for x in times if x <= c["t"]] or [-99.0]) >= (3.0 if tall else 8.0):

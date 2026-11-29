@@ -299,12 +299,15 @@ def speak(job):
     report, weak = [], []
     for li, ln in enumerate(job["lines"]):
         sents = sorted(k for k in pcm_of if k[0] == li)
-        pieces, spans, said, t = [], [], [], 0.0
+        pieces, spans, said, shown, t = [], [], [], [], 0.0
         for n, key in enumerate(sents):
             pcm, text, kind, words = pcm_of[key]
             gap = narrate.pause_after(kind, n, n == len(sents) - 1, 0.8)
             spans.append({"text": text, "start": round(t, 3), "end": round(t + len(pcm) / narrate.SR, 3)})
             said += [(w, t + a, t + b) for w, a, b in words]
+            # the captions show the script's own words (its spelling and punctuation) at the times the voice said them
+            toks = text.split()
+            shown += [{"w": w, "t": round(t + se[0], 3), "e": round(t + se[1], 3)} for w, se in zip(toks, narrate.map_words(toks, words)) if se]
             pieces += [pcm, np.zeros(int(gap * narrate.SR), dtype="float32")]
             t += len(pcm) / narrate.SR + gap
         audio = np.concatenate(pieces) if pieces else np.zeros(int(0.2 * narrate.SR), dtype="float32")
@@ -315,7 +318,7 @@ def speak(job):
             if match < 0.8:
                 weak.append({"id": ln["id"], "match": round(match, 2)})
         report.append({"id": ln["id"], "dur": round(len(audio) / narrate.SR, 3), "mouth": visemes(said, audio) if said else mouth_runs(audio),
-                       "accents": accents(said), "sentences": spans})
+                       "accents": accents(said), "sentences": spans, "words": shown})
     (out / "lines.json").write_text(json.dumps(report), encoding="utf-8")
     return {"lines": len(report), "seconds": round(sum(r["dur"] for r in report), 1), "weak": weak}
 

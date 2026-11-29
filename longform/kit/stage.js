@@ -100,8 +100,20 @@
     // captions
     const shown = S.show === 'type' ? [] : S.caps;   // a type scene's words are the picture: no caption under them
     if (S.look === 'collage') { caps.classList.add('paper'); cam.parentNode.parentNode.style.background = '#cdbf9f'; }   // captions as paper strips; paper shows in the seams
-    caps.innerHTML = shown.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
-    shown.forEach((c, i) => { tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d); });
+    // word-timed captions (c.words): each word lights up while it is spoken (tl.set at its time: seek-safe)
+    const paper = S.look === 'collage', ink = paper ? '#1b1a17' : '#fff', hot = paper ? g.Tokens.SIGNAL_RED : GOLD;
+    const body = (c, i) => c.words ? c.words.map((w, k) => `<i id="${pre}-cp${i}w${k}" style="font-style:normal;color:${ink}">${esc(w.w)}</i>`).join(' ') : esc(c.text);
+    caps.innerHTML = shown.map((c, i) => `<div id="${pre}-cp${i}" class="cp"><span>${c.who ? `<b style="color:${c.color || '#ffd166'}">${esc(c.who)}</b> ` : ''}${body(c, i)}</span></div>`).join('');
+    shown.forEach((c, i) => {
+      tl.set($(`cp${i}`), { opacity: 1 }, c.t); tl.set($(`cp${i}`), { opacity: 0 }, c.t + c.d);
+      if (!c.words) return;
+      tl.fromTo($(`cp${i}`).firstChild, { scale: 0.82 }, { scale: 1, duration: 0.1, ease: 'back.out' }, c.t);   // pops in
+      c.words.forEach((w, k) => {
+        const n = $(`cp${i}w${k}`), next = c.words[k + 1];
+        tl.set(n, { color: hot }, w.t);
+        if (next) tl.set(n, { color: ink }, next.t);
+      });
+    });
     // how the scene meets its neighbours
     const BLACK = '#000';
     tl.set(cover, { opacity: 0, x: 0 }, 0);

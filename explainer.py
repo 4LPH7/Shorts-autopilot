@@ -750,6 +750,23 @@ def self_test():
     got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
     assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]
     assert not any(e["do"] in ("card", "shot") for S in got4 for e in S["events"])
+    # word-timed captions: at most 3 words / 18 characters, a break after punctuation, never ending on "the", no overlap
+    said = [("This", 0.0, 0.2), ("is", 0.25, 0.35), ("the", 0.4, 0.5), ("decoy", 0.55, 0.9), ("effect.", 0.95, 1.3), ("Stores", 2.5, 2.8),
+            ("love", 2.85, 3.0), ("it", 3.05, 3.1), ("because", 3.15, 3.5), ("extraordinarily", 3.55, 4.2), ("it", 4.25, 4.3), ("works.", 4.35, 4.7)]
+    words = [{"w": w, "t": a, "e": b} for w, a, b in said]
+    caps = lf_plan.chunk_words(words)
+
+    def sound(caps):
+        return all(a["t"] + a["d"] <= b["t"] + 1e-6 for a, b in zip(caps, caps[1:])) and \
+            all(len(c["words"]) <= 3 and (len(c["text"]) <= 18 or len(c["words"]) == 1) for c in caps) and \
+            not any(c["words"][-1]["w"][-1] not in lf_plan.BREAKS and c["words"][-1]["w"].lower() in lf_plan.SMALL for c in caps)
+    assert sound(caps) and abs(caps[0]["t"] - words[0]["t"]) < 0.01 and " ".join(c["text"] for c in caps) == " ".join(w for w, _, _ in said)
+    eff = next(c for c in caps if c["text"].endswith("effect."))
+    assert abs(eff["t"] + eff["d"] - 1.55) < 1e-6 and caps[0]["d"] == round(caps[1]["t"] - caps[0]["t"], 3)     # a long pause: 0.25 s past; else until the next
+    tmw = {b["line"]: {"dur": 0.25 * len(b["text"].split()), "mouth": [], "sentences": [{"text": b["text"], "start": 0.0, "end": 0.25 * len(b["text"].split())}],
+                       "words": [{"w": w, "t": 0.25 * i, "e": 0.25 * i + 0.3} for i, w in enumerate(b["text"].split())]} for s in sp4["scenes"] for b in s["beats"]}
+    for S in lf_plan.plan(sp4, tmw, lf_plan.TALL_GAP, tall=True):                 # across beats too: one strip at a time
+        assert S["caps"] and sound(S["caps"]) and abs(S["caps"][0]["t"] - S["lines"][0]["t"]) < 0.01 and S["caps"][0]["words"][0]["t"] == S["caps"][0]["t"]
     with tempfile.TemporaryDirectory() as tmp:          # a 5-minute script in pieces: one outline call, then the beats in batches of 4
         line = "The armored fish ruled the ancient seas for millions of years without a single tooth in its jaws."   # 19 words
         outline = {"title": "T", "logline": "Why?", "style": "flat", "claims": [{"claim": "c", "check": True}],
