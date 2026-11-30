@@ -1456,7 +1456,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
                                                "music_volume", "clean_after_days", "privacy", "voice_rate",
                                                "music_mode", "music_track", "quota_reset_day", "meter_used", "upload_mode",
                                                "motion_level", "look", "accent_color", "voice_engine", "sfx_level",
-                                               "voice_style", "short_maker", "short_look")}
+                                               "voice_style", "short_maker", "short_look", "long_maker")}
         self.master_var = tk.BooleanVar(value=True)
         scroll = self.settings_scroll = ctk.CTkScrollableFrame(p, fg_color="transparent", scrollbar_button_color=C["border"])
         scroll.pack(fill="both", expand=True)
@@ -1546,6 +1546,8 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         field(f, 8, "Short maker", option(f, self.sv["short_maker"], list(MAKER_LABELS.values()), 260),
               "Scheduled runs and Render one video make this. If the AI Short fails, a stock Short is made instead.")
         field(f, 9, "AI look", option(f, self.sv["short_look"], list(SHORT_LOOK_LABELS.values()), 260))
+        field(f, 10, "Long video maker", option(f, self.sv["long_maker"], [longform_page.MAKERS[k] for k in eng.LONG_MAKERS], 260),
+              "Preselected in New film on the Long video page.")
 
         box, inner, _ = self.section(scroll, "Schedule")
         box.grid(row=2, column=0, columnspan=2, sticky="nsew")
@@ -1588,6 +1590,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.sv["accent_color"].set(s["accent_color"])
         self.sv["short_maker"].set(MAKER_LABELS[s["short_maker"]])        # load_settings keeps both valid
         self.sv["short_look"].set(SHORT_LOOK_LABELS[s["short_look"]])
+        self.sv["long_maker"].set(longform_page.MAKERS[s["long_maker"]])
         self.sv["voice_style"].set(s["voice_style"])
         self.sv["meter_used"].set(str(s["meter_used"]))
         set_text(self.rules_text, s["script_rules"])
@@ -1615,6 +1618,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         new["voice_style"] = self.sv["voice_style"].get().strip()
         new["short_maker"] = {v: k for k, v in MAKER_LABELS.items()}.get(self.sv["short_maker"].get(), "ai")
         new["short_look"] = {v: k for k, v in SHORT_LOOK_LABELS.items()}.get(self.sv["short_look"].get(), "collage")
+        new["long_maker"] = {v: k for k, v in longform_page.MAKERS.items()}.get(self.sv["long_maker"].get(), "stickman")
         new["voice_model"] = old["voice_model"]     # settings.json only
         new["meter_used"] = self.sv["meter_used"].get().strip()
         new["meter_date"] = old["meter_date"]

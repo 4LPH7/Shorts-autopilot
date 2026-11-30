@@ -17,6 +17,9 @@ import longform as lf
 
 G = None
 STYLES = {"Cartoon people": "cartoon", "Stick figures": "stick"}          # how the characters are drawn (lf_plan.STYLES)
+# What makes a new film: the first two are Settings "long_maker" values (daily_shorts.LONG_MAKERS); "cast" is the
+# character story (longform.py), never a default. "Stick figures" above is that story's cast style, not this.
+MAKERS = {"stickman": "Stickman explainer (Kino, narrated)", "explainer": "Narrated explainer", "cast": "Cast story"}
 IDEAS = ["What if money disappeared for one week?", "What if every lie came with a visible sign?",
          "What if you never needed to sleep again?", "What if everyone could see each other's net worth?",
          "What if you could replay any day of your life?", "What if nobody could ever forget a face?"]
@@ -34,8 +37,9 @@ class LongVideoPage:
     def build_long_video(self):
         p = self.tabs["Long video"]
         self.lf_proc, self.lf_film, self.lf_view = None, None, None
-        self.header(p, "Long video", "An 8-10 minute animated story with 4-5 characters. The app writes the screenplay, gives every "
-                                     "character a voice, animates it with HyperFrames and mixes the sound. Nothing is posted until you approve it.",
+        self.header(p, "Long video", "An 8-10 minute video: a narrated stickman explainer (Stickman Kino, the default), a narrated "
+                                     "explainer, or an animated story with 4-5 voiced characters. The app writes the script, voices it, "
+                                     "animates it and mixes the sound. Nothing is posted until you approve it.",
                     actions=[("Open folder", lambda: G.open_path(lf.FILMS), "ghost"), ("New film", self.lf_new, "primary")])
         body = ctk.CTkFrame(p, fg_color="transparent")
         body.pack(fill="both", expand=True)
@@ -282,32 +286,54 @@ class LongVideoPage:
 
     def lf_new(self):
         top, frm = self.dialog("New long film", 560)
+        settings = G.eng.load_settings()
         G.label(frm, "What is the film about? A \"What if...\" question works best.", 13, wrap=520).pack(anchor="w")
         topic = ctk.StringVar(value=IDEAS[0])
         G.combo(frm, topic, IDEAS, 520).pack(anchor="w", pady=(6, 10))
+        row0 = ctk.CTkFrame(frm, fg_color="transparent")
+        row0.pack(anchor="w", pady=(0, 14))
+        maker = ctk.StringVar(value=MAKERS[settings["long_maker"]])
+        G.label(row0, "Maker", 12, G.C["muted"]).pack(side="left")
+        G.option(row0, maker, list(MAKERS.values()), 300).pack(side="left", padx=8)
         row = ctk.CTkFrame(frm, fg_color="transparent")
         row.pack(anchor="w", pady=(0, 14))
         minutes, cast = ctk.StringVar(value="9"), ctk.StringVar(value="5")
         G.label(row, "Length (minutes)", 12, G.C["muted"]).pack(side="left")
         G.option(row, minutes, ["8", "9", "10"], 80).pack(side="left", padx=(8, 20))
-        G.label(row, "Characters", 12, G.C["muted"]).pack(side="left")
-        G.option(row, cast, ["4", "5"], 80).pack(side="left", padx=8)
         look = ctk.StringVar(value=next(iter(STYLES)))
-        row2 = ctk.CTkFrame(frm, fg_color="transparent")
-        row2.pack(anchor="w", pady=(0, 14))
-        G.label(row2, "Look", 12, G.C["muted"]).pack(side="left")
-        G.option(row2, look, list(STYLES), 200).pack(side="left", padx=8)
+        cast_box = ctk.CTkFrame(frm, fg_color="transparent")          # the cast story's own options
+        G.label(cast_box, "Characters", 12, G.C["muted"]).pack(side="left")
+        G.option(cast_box, cast, ["4", "5"], 80).pack(side="left", padx=(8, 20))
+        G.label(cast_box, "Look", 12, G.C["muted"]).pack(side="left")
+        G.option(cast_box, look, list(STYLES), 200).pack(side="left", padx=8)
         gates = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(frm, text="Pause for my review: after the script, and after the storyboard", variable=gates, font=G.font(12),
-                        text_color=G.C["muted"]).pack(anchor="w", pady=(0, 10))
+        pause_box = ctk.CTkCheckBox(frm, text="Pause for my review: after the script, and after the storyboard", variable=gates,
+                                    font=G.font(12), text_color=G.C["muted"])
+        pause_box.pack(anchor="w", pady=(0, 10))
         G.label(frm, "The script is written by your Claude, then voiced and animated. Expect about half an hour of waiting "
                      "(the PC stays usable). Nothing is posted.", 12, G.C["faint"], wrap=520).pack(anchor="w", pady=(0, 14))
 
+        def show_cast(*_):
+            if maker.get() == MAKERS["cast"]:
+                cast_box.pack(anchor="w", pady=(0, 14), before=pause_box)
+            else:
+                cast_box.pack_forget()
+        maker.trace_add("write", show_cast)
+        show_cast()
+
         def go():
             text, pause, style = topic.get().strip(), gates.get(), STYLES[look.get()]
+            kind = {v: k for k, v in MAKERS.items()}.get(maker.get(), "stickman")
             top.destroy()
             if text:
-                film = lf.new_film(text, int(minutes.get()), int(cast.get()), pause, style)
+                if kind == "stickman":
+                    import stickman_long
+                    film = stickman_long.new_film(text, int(minutes.get()), pause)
+                elif kind == "explainer":
+                    import explainer
+                    film = explainer.new_film(text, "long", int(minutes.get()) * 60, gates=pause, look=settings["short_look"])
+                else:
+                    film = lf.new_film(text, int(minutes.get()), int(cast.get()), pause, style)
                 self.lf_view = None
                 self.refresh_long_video()
                 self.lf_tree.selection_set(film.id)

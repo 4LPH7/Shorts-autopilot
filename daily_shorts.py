@@ -109,6 +109,7 @@ DEFAULTS = {
     "short_look": "cosmic",             # the ai Short's look: cosmic (gold line art in space, the default) or collage
     "lf_voice_rate": 1.1,               # long films: voice speed (1.0 was judged slow)
     "lf_music_gain": 0.32,              # long films: how loud the music bed sits under the voice
+    "long_maker": "stickman",           # the Long video page's preselected maker: stickman (stickman_long.py) or explainer
 }
 AUDIENCE_HOOKS = (
     "Men: lust, respect, primal power, fear of insignificance; "
@@ -135,6 +136,7 @@ MOTION_LEVELS = ("off", "subtle", "dynamic")
 LOOKS = ("clean", "cinematic", "warm")
 SHORT_MAKERS = ("stock", "ai")
 SHORT_LOOKS = ("collage", "cosmic", "stickman")       # stickman: stickman.py, drawn by Stickman Kino
+LONG_MAKERS = ("stickman", "explainer")             # stickman: stickman_long.py (Kino, 16:9); explainer: explainer.py long
 OLD_MAKERS = {"footage": "stock", "explainer": "ai", "story": "ai", "alternate": "ai"}   # values saved before the switch
 # Quota cycle, copied from the settings by load_settings(). Tests set it explicitly.
 QUOTA = {"reset_day": 1, "meter_used": 0, "meter_date": None}
@@ -197,6 +199,8 @@ def load_settings():
         s["short_maker"] = DEFAULTS["short_maker"]
     if s["short_look"] not in SHORT_LOOKS:
         s["short_look"] = DEFAULTS["short_look"]
+    if s["long_maker"] not in LONG_MAKERS:
+        s["long_maker"] = DEFAULTS["long_maker"]
     if s["script_rules"] == OLD_SCRIPT_RULES:            # the old default, never edited: the new one
         s["script_rules"] = DEFAULTS["script_rules"]
     QUOTA.update(reset_day=int(s["quota_reset_day"]), meter_used=int(s["meter_used"] or 0),
@@ -243,6 +247,8 @@ def save_settings(s):
         raise ValueError(f"the Short maker must be one of {SHORT_MAKERS}")
     if clean["short_look"] not in SHORT_LOOKS:
         raise ValueError(f"the AI Short's look must be one of {SHORT_LOOKS}")
+    if clean["long_maker"] not in LONG_MAKERS:
+        raise ValueError(f"the long video maker must be one of {LONG_MAKERS}")
     accent = str(clean["accent_color"])
     if not (len(accent) == 7 and accent[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in accent[1:])):
         raise ValueError("the highlight colour must look like #FFD60A")
@@ -1723,7 +1729,19 @@ def doctor():
         from app.services import voice
         return {"ok": True, "en_US": voice.get_all_azure_voices(["en-US"])}
 
+    def kino_check():                          # Stickman Kino, its two local patches, and room for its frames
+        import stickman
+        patches = {"lib/env.mjs": "args.map(q)", "engine/sm-type.js": "all[k + 1].a"}
+        found = {p: (stickman.HOME / p).exists() and mark in (stickman.HOME / p).read_text(encoding="utf-8", errors="replace")
+                 for p, mark in patches.items()}
+        installed = (stickman.HOME / "bin" / "stickman.mjs").exists()
+        free_gb = round(shutil.disk_usage(stickman.TMP.anchor).free / 1e9, 1)
+        return {"ok": installed and all(found.values()) and free_gb >= 40, "home": str(stickman.HOME), "installed": installed,
+                "patches": found, "tmp": str(stickman.TMP), "tmp_free_gb": free_gb,
+                "note": "a long film needs 40 GB free on the TMP drive; a lost patch is listed in README 'Local Stickman Kino patches'"}
+
     check("llm", llm_check)
+    check("kino", kino_check)
     check("claude_api", claude_api_check)
     check("footage", footage_check)
     check("upload_post", upload_check)
@@ -2032,13 +2050,19 @@ def self_test():
                 pass
             for key, bad in (("motion_level", "wild"), ("look", "neon"), ("accent_color", "red"), ("accent_color", "#12345"),
                              ("voice_engine", "robot"), ("sfx_level", "loud"), ("short_maker", "explainer"),
-                             ("short_look", "flat")):
+                             ("short_look", "flat"), ("long_maker", "cartoon")):
                 try:
                     save_settings({**DEFAULTS, key: bad})
                     raise AssertionError(f"{key}={bad} saved")
                 except ValueError:
                     pass
             assert save_settings({**DEFAULTS, "motion_level": "dynamic", "look": "warm", "accent_color": "#00ff88"})["look"] == "warm"
+            # the Long video maker: stickman by default, explainer round-trips, an unknown saved value loads as the default
+            assert load_settings()["long_maker"] == "stickman"
+            save_settings({**DEFAULTS, "long_maker": "explainer"})
+            assert load_settings()["long_maker"] == "explainer"
+            SETTINGS.write_text('{"long_maker": "cast"}', encoding="utf-8")
+            assert load_settings()["long_maker"] == "stickman"
             SETTINGS.unlink()                      # leave the defaults for the checks below
 
             # queue moves keep .mp4 + .json together
@@ -2233,7 +2257,9 @@ def self_test():
     import explainer
     explainer.self_test()
     import stickman
-    stickman.self_test()
+    stickman.self_test()                          # runs stick_templates.self_test() first
+    import stickman_long
+    stickman_long.self_test()
     print("self-test passed")
 
 
@@ -2301,6 +2327,18 @@ def run_command(args):
     if "--longform" in args:                  # long films: their own lock, so a long render never holds up the uploads
         import longform
         return longform.main(args[args.index("--longform") + 1:])
+    if "--stickman-long" in args:             # --stickman-long "<topic>" [8|9|10] [--gates] [--draft]: a stickman long video,
+        import longform                       # made and run like --longform all (the film lock, not the run lock)
+        import stickman_long
+        rest = [a for a in args[args.index("--stickman-long") + 1:] if a not in ("--gates", "--draft")]
+        minutes = int(rest.pop()) if len(rest) > 1 and rest[-1].isdigit() else 9   # a lone '1984' stays the topic
+        topic = " ".join(rest).strip()
+        if not topic:
+            print('usage: --stickman-long "<topic>" [8|9|10] [--gates] [--draft]')
+            return 2
+        film = stickman_long.new_film(topic, minutes, "--gates" in args)
+        print(film.id)
+        return longform.main(["all", film.id] + (["--draft"] if "--draft" in args else []))
     if "--clipper" in args:                   # Shorts cut from a video you have the rights to: one run at a time, like a render
         import clipper
         try:

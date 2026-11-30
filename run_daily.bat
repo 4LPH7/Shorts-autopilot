@@ -2,6 +2,8 @@
 rem One automation run (render for review / upload approved on schedule).
 rem Task Scheduler calls this; the app's buttons call it too.
 rem Flags: --dry-run  --render  --doctor  (see daily_shorts.py)
+rem   --stickman-long "<topic>" [8|9|10] [--gates] [--draft]   a stickman long video (stickman_long.py, Stickman Kino):
+rem       creates the film and runs it like --longform all <id> (the film lock, so Shorts runs are not held up)
 
 set "HERE=%~dp0"
 if not exist "%HERE%env.bat" copy "%HERE%env.example.bat" "%HERE%env.bat" >nul

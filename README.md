@@ -191,6 +191,26 @@ The drawings are checked before use: anything that runs code, loads from the int
 
 **Dashboard > Animated story Short** makes a 20-70 second vertical Short: a narrator tells one true, surprising story (a hook in the first two seconds, one escalation, a twist, a payoff line) while 1-3 cartoon characters act it out. Choose **What if...?** instead for an imagined situation ("What if you never needed to sleep again?") whose consequences come from real science, money or psychology; it ends on a question to the viewer. It reuses the long-film pipeline: your Claude writes the script, Edge voices it with lip sync, HyperFrames animates it on a 1080x1920 stage, and the sound gets the same mix and -14 LUFS loudness. It lands in **Review** like any other Short, counts toward the buffer, and is posted only after you approve it. The script shown in Review ends with the real-world claims the writer listed; the ones marked CHECK need verifying first. Leave the story empty and the app picks one it hasn't told. From the command line: `run_daily.bat --story "Victor Lustig sold the Eiffel Tower twice"` (or a job file `{"topic": "...", "seconds": 30, "style": "cartoon"}`); each Short's working folder is in `longform/shorts`, and `--story --resume <folder>` continues one that stopped.
 
+## Stickman videos
+
+Stick-figure videos drawn in code by Stickman Kino (`D:/PROJECTS/_ext/stickman-kino`, MIT; HyperFrames + GSAP, local Kokoro voice `am_michael`). Everything runs on this PC: no picture or video generator, and the free LLM only fills checked JSON plans. Python compiles every plan into Kino's `scenes.js` with fixed layouts and computed times, so every frame is a pure function of time.
+
+- **Shorts** (Settings: **AI look = Stick figures**). `stickman.py` asks for a plan of 4-6 scenes, each picking one template from `stick_templates.py`: `hook` (always first), `props`, `versus`, `number`, `chart`, `flow`, `icons`, `myth`, `story`, `payoff` (always last, a match cut back to the hook). A scene that fails its template's check falls back to `props`; a plan that still fails is asked for again. The compiler picks music and sound effects, keeps every stretch of the picture moving (no gap over 2.5 s), and renders at 60 fps, blended down to 30 fps for motion blur. The Short lands in **Review**, mastered to -14 LUFS.
+- **Long videos** (Settings: **Long video maker**, preselected in **New film** on the Long video page). `stickman_long.py` makes an 8-10 minute 16:9 film: an outline (cold open, 5-7 chapters, close) checked against the [long-form playbook](docs/STICKMAN_LONGFORM_PLAYBOOK.md), one LLM call per chapter, then Kino voices it, builds one chunk per chapter (with a storyboard sheet), renders the chunks one at a time and joins them with the music and chapter timestamps. The same review stops, Continue and Redo as any long film. The other makers are **Narrated explainer** (`explainer.py`) and **Cast story** (the character film above).
+
+Commands:
+
+```bat
+run_daily.bat --stickman "<topic>"                              :: a stickman Short into Review
+run_daily.bat --stickman-long "<topic>" 9 [--gates] [--draft]   :: create a stickman long video and run it (prints its id)
+run_daily.bat --longform all <film id>                          :: continue it after a stop or a review gate
+python stickman_long.py self-test                               :: its own logic tests (daily_shorts --self-test runs them too)
+```
+
+**Time and disk.** A long video takes about 9-12 minutes of voice and 12-18 minutes of rendering. HyperFrames writes its frames to `TMP` (see below): a chapter is about 16-22 GB, a 40 s Short about 22 GB at 60 fps. A long render refuses to start a chunk with less than 40 GB free on that drive. `run_daily.bat --doctor` reports Kino, both local patches and the free space under `"kino"`.
+
+**Gemini is cloud speech.** Settings **voice_engine = gemini** sends the script to Google's text-to-speech. It does not affect the stickman videos (they always use local Kokoro), but it breaks the "nothing leaves this PC" rule for the other Shorts. `edge` is a Microsoft online service too; only `kokoro` runs on this PC.
+
 ### Local Stickman Kino patches
 
 The stickman look (`stickman.py`, `stick_templates.py`) runs Stickman Kino from `D:/PROJECTS/_ext/stickman-kino`, which carries two local edits. Updating Kino loses them, so put them back after an update:
@@ -317,6 +337,7 @@ run_daily.bat --audition   :: ten voices read the same lines: samples\voices\*.m
 run_daily.bat --fix-loudness :: match the audio of older videos in review/approved to -14 LUFS (picture untouched, originals kept in backup\)
 run_daily.bat --longform new "What if ...?" 9  :: start a long film folder (prints its id); then:
 run_daily.bat --longform all <film id>         :: do whatever is left (--draft for a quick picture); also: script, voice, build, render, finish
+run_daily.bat --stickman-long "<topic>" 9      :: a stickman long video: created and run in one go (see Stickman videos)
 python daily_shorts.py --self-test      :: logic tests (no MPT needed)
 python autopilot_gui.pyw --screenshot out.png [Tab]   :: app smoke test
 ```
