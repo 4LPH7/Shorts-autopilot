@@ -134,7 +134,7 @@ SFX_LEVELS = ("off", "subtle", "full")
 MOTION_LEVELS = ("off", "subtle", "dynamic")
 LOOKS = ("clean", "cinematic", "warm")
 SHORT_MAKERS = ("stock", "ai")
-SHORT_LOOKS = ("collage", "cosmic")
+SHORT_LOOKS = ("collage", "cosmic", "stickman")       # stickman: stickman.py, drawn by Stickman Kino
 OLD_MAKERS = {"footage": "stock", "explainer": "ai", "story": "ai", "alternate": "ai"}   # values saved before the switch
 # Quota cycle, copied from the settings by load_settings(). Tests set it explicitly.
 QUOTA = {"reset_day": 1, "meter_used": 0, "meter_date": None}
@@ -1590,15 +1590,20 @@ def make_short(M, s, record):
         if record["maker"] == "ai":                     # Claude writes and draws it; a stock Short if it cannot be made
             ok = False
             try:
-                import explainer
-                job = WORK / "explainer_job.json"
-                job.parent.mkdir(exist_ok=True)
-                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
-                                           "look": s["short_look"]}), encoding="utf-8")
-                before = set(stems(REVIEW))
-                ok = explainer.main([str(job)]) == 0
-                if ok:
-                    record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
+                if s["short_look"] == "stickman":               # stick figures drawn in code by Stickman Kino
+                    import stickman
+                    record["rendered"], _ = stickman.make({"niche": s["niche"], "seconds": 40}, lambda prompt: ask(M.llm, prompt))
+                    ok = True
+                else:
+                    import explainer
+                    job = WORK / "explainer_job.json"
+                    job.parent.mkdir(exist_ok=True)
+                    job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
+                                               "look": s["short_look"]}), encoding="utf-8")
+                    before = set(stems(REVIEW))
+                    ok = explainer.main([str(job)]) == 0
+                    if ok:
+                        record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
             except Exception as err:
                 print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
             if not ok:
@@ -2217,6 +2222,8 @@ def self_test():
     clipper.self_test()
     import explainer
     explainer.self_test()
+    import stickman
+    stickman.self_test()
     print("self-test passed")
 
 
@@ -2303,6 +2310,14 @@ def run_command(args):
         try:
             with RunLock():
                 return explainer.main(rest)
+        except AlreadyRunning:
+            print("Another run is in progress; try again when it has finished.")
+            return 1
+    if "--stickman" in args:                  # a stickman Short (stickman.py, Stickman Kino) into Review: one run at a time
+        import stickman
+        try:
+            with RunLock():
+                return stickman.main(args[args.index("--stickman") + 1:])
         except AlreadyRunning:
             print("Another run is in progress; try again when it has finished.")
             return 1

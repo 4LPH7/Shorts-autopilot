@@ -60,7 +60,7 @@ VOICE_CHOICES = {"edge": ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilin
                  "gemini": [f"{v}" for v in genmedia.GEMINI_VOICES], "elevenlabs": list(genmedia.ELEVEN_VOICES),
                  "minimax": list(genmedia.MINIMAX_VOICES)}
 MAKER_LABELS = {"ai": "AI Short (Claude writes and draws it)", "stock": "Stock footage Short (clips)"}
-SHORT_LOOK_LABELS = {"collage": "Paper collage", "cosmic": "Cosmic gold line art"}
+SHORT_LOOK_LABELS = {"collage": "Paper collage", "cosmic": "Cosmic gold line art", "stickman": "Stick figures (Stickman Kino)"}
 UPLOAD_STEPS = (
     ("Open YouTube and copy the title",
      "Opens YouTube's upload page, shows the video file in Explorer and copies the title. "

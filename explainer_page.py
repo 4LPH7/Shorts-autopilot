@@ -110,9 +110,13 @@ class ExplainerPage:
             if kind == "short":
                 G.eng.WORK.mkdir(exist_ok=True)
                 path = G.eng.WORK / "explainer_job.json"
+                look = G.eng.load_settings()["short_look"]
                 path.write_text(json.dumps({"topic": text, "niche": niche, "format": "short", "seconds": seconds,
-                                             "look": G.eng.load_settings()["short_look"]}, indent=1), encoding="utf-8")
-                self.start_run(["--explainer", str(path)], "Explainer Short")
+                                             "look": look}, indent=1), encoding="utf-8")
+                if look == "stickman":                     # the stick-figure look is its own maker (stickman.py)
+                    self.start_run(["--stickman", str(path)], "Stickman Short")
+                else:
+                    self.start_run(["--explainer", str(path)], "Explainer Short")
                 return
             if self.lf_running() or lf.busy():
                 messagebox.showinfo("Busy", "A long film is being made right now. Wait for it to finish.")
