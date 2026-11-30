@@ -370,6 +370,9 @@ def run_all(film, settings, ask_llm=None, quality="looks"):
     if film.meta.get("kind") == "explainer":          # a narrated explainer (explainer.py): its own script, drawings and build
         import explainer
         steps.update(new=lambda: explainer.write(film, ask_llm), voiced=lambda: explainer.build(film))
+    if film.meta.get("kind") == "stickman":           # a stickman long video (stickman_long.py): all five stages its own
+        import stickman_long
+        steps = stickman_long.steps(film, settings, ask_llm)
     with FilmLock():
         try:
             while film.meta["stage"] in steps:
