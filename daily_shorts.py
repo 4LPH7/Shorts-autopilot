@@ -1548,6 +1548,26 @@ def upload_next(upload_post, svc):
 
 # ---- Entry points ------------------------------------------------------------------
 
+def with_backup(llm):
+    """Every MPT text call (its script, title and hashtag writers call llm._generate_response) falls back to OmniRoute
+    when Claude answers "Error: ...": the stock maker used to stop at "script failed" whenever Claude's login ran out."""
+    if getattr(llm._generate_response, "with_backup", False):
+        return
+    first = llm._generate_response
+
+    def answer(prompt, *args, **kwargs):
+        reply = first(prompt, *args, **kwargs)
+        if not isinstance(reply, str) or not reply.startswith("Error:"):
+            return reply
+        backup = ask_omniroute(llm, prompt)
+        if backup is None:
+            return reply
+        print(f"Claude couldn't answer ({reply[:160]}); OmniRoute wrote this one instead.")
+        return backup
+    answer.with_backup = True
+    llm._generate_response = answer
+
+
 def load_mpt():
     """MoneyPrinterTurbo's parts we use: the LLM, the voiceover, the final mix and Upload-Post."""
     from types import SimpleNamespace
@@ -1558,6 +1578,7 @@ def load_mpt():
     from app.utils import utils
     # Approval gate: MPT must never upload straight after rendering.
     config.app["upload_post_auto_upload"] = False
+    with_backup(llm)
     return SimpleNamespace(config=config, VideoParams=VideoParams, llm=llm, tm=tm, video=video, voice=voice,
                            utils=utils, upload_post=upload_post)
 
@@ -1742,6 +1763,15 @@ def self_test():
         globals()["ask_omniroute"] = lambda llm, prompt: "backup words"
         try:
             assert ask(FakeLLM, "hi") == "backup words"
+            # MPT's own writers (generate_script) go through llm._generate_response: wrapped, they get the backup too
+            from types import SimpleNamespace
+            mpt = SimpleNamespace(_generate_response=lambda prompt, **kw: "Error: OAuth session expired")
+            with_backup(mpt)
+            with_backup(mpt)                                    # wrapping twice is harmless
+            assert mpt._generate_response("p", app_config=None) == "backup words"
+            ok_llm = SimpleNamespace(_generate_response=lambda prompt, **kw: "a real script")
+            with_backup(ok_llm)
+            assert ok_llm._generate_response("p") == "a real script"
         finally:
             globals()["ask_omniroute"] = real_backup
         # the API route (a key set): its answer when there is one, else None so the CLI takes over
