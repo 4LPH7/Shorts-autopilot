@@ -158,6 +158,37 @@ def clip(text, n):
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
 
+# A Short's narration against the playbook (docs/SHORTS_PLAYBOOK.md); both Short makers check their scripts with it
+HOOK_OPENERS = re.compile(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b")
+CTA = re.compile(r"(?i)\b(subscribe|follow (us|me|for)|comments?|thanks for watching|let (us|me) know)\b")
+MAX_SENTENCE = 18                                             # words: one caption each
+
+
+def sentences(text):
+    return [x for x in re.split(r"(?<=[.!?…])\s+", str(text).strip()) if x]
+
+
+def opening(text):
+    """The first five words, lower case: two Shorts that open the same way read as one."""
+    return " ".join(re.findall(r"[a-z0-9']+", str(text).lower())[:5])
+
+
+def narration_problem(text, avoid=()):
+    """A Short's narration against the playbook (hook, sentence length, ending, variation): what to fix, or ""."""
+    ss = sentences(text)
+    first = ss[0] if ss else ""
+    if words(first) > 10 or first.rstrip().endswith("?") or HOOK_OPENERS.match(first):
+        return "the hook (the first sentence) must be 10 words or fewer and a plain statement, not a question, Did you know, Imagine or Today"
+    long = next((x for x in ss if words(x) > MAX_SENTENCE), None)
+    if long:
+        return f"every sentence must be {MAX_SENTENCE} words or fewer (one caption each); this one has {words(long)}: {long[:80]}"
+    if CTA.search(" ".join(ss[-2:])):
+        return "the last line of a Short must lead back to the hook, with no call to action"
+    if opening(text) in set(avoid):
+        return "the first five words repeat a recent Short's opening; open differently"
+    return ""
+
+
 def clamp_cue(cue):
     """An explanation card the layout can hold: short texts, few items, numbers only in a chart. None if unusable."""
     k = cue.get("kind")

@@ -78,13 +78,14 @@ def word_range(seconds, fmt):
     return int(want * 0.75), int(want * 1.25)
 
 
-def script_prompt(topic, seconds, fmt, lessons=""):
+def script_prompt(topic, seconds, fmt, lessons="", avoid=()):
     lo, hi = word_range(seconds, fmt)
     cues = sc.SHORT_CUES if fmt == "short" else sc.CUES
     kind = (f"This one is a vertical YouTube Short of about {seconds} seconds." if fmt == "short"
             else f"This one is a 16:9 YouTube video of about {round(seconds / 60, 1)} minutes.")
     extra = (', {"kind":"compare","left":{"title":"Myth","items":["..."]},"right":{"title":"Reality","items":["..."]}}, '
              '{"kind":"chart","title":"...","values":[3,5,9],"labels":["a","b","c"]}') if fmt == "long" else ""
+    hashtags = '"hashtags":["..."],' if fmt == "short" else ""
     # the script formula of 20 of 20 reference Shorts (claude-animated-shorts STYLE_BIBLE.md); "line" joins rule 9 when that show exists
     tall = """
 - A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail; the first scene's picture already shows the strange thing, moving.
@@ -93,12 +94,15 @@ def script_prompt(topic, seconds, fmt, lessons=""):
 3. Escalate in 3-4 short beats where the stakes climb; include one "claim vs reality" joke.
 4. Pivot with "You see," then explain the one real mechanism through an everyday analogy ("Think about the last time...").
 5. End on an ironic payoff that echoes the hook's key word; the video ends on the last word. No intro, no outro, no call to action.
-6. Plain spoken English, contractions, sentences around 12-14 words; use a term only if the next clause explains it.
+6. Plain spoken English, contractions, sentences around 12-14 words and never over 18 (each sentence is one caption); use a term only if the next clause explains it.
 7. Every number must be real and checkable; if you are unsure, call it illustrative or leave it out.
 8. Every sentence is shown literally on screen; never narrate what the picture already shows.
 9. Never use the same non-art show twice in a row; use `type` for at most a third of scenes; use at least one `type`, `chart` or `line` scene in every Short.
 10. People are generic drawn figures and products are invented: no real people, brands or logos.
+11. Hashtags: "hashtags" lists 1-3 single topic words from the script, no # and no spaces.
 - A pattern interrupt every beat: a new "cam" on every beat, and a new scene every 8 to 10 seconds.""" if fmt == "short" else ""
+    if fmt == "short" and avoid:
+        tall += f"\n- Recent Shorts opened with: {list(avoid)}. Open with different first five words."
     shape = ("" if fmt == "short" else "\n- Shape: the first beat is the hook (under 12 words, the most surprising true thing); then explain step by step, one idea per scene, "
              "with concrete numbers, sizes and comparisons people can picture ('as heavy as a great white shark'); one twist ('here is the strange part'); "
              "an ending that pays off the hook then one closing line that invites a comment.")
@@ -118,7 +122,7 @@ Rules:{tall}
 - Narrator voice "deep" or "warm".
 JSON rules: valid JSON only; inside strings use single quotes for quoted phrases (never unescaped double quotes) and no line breaks.
 Reply with ONLY this JSON:
-{{"title":"accurate title under 70 characters, no exaggeration","description":"YouTube description, 1-2 sentences","tags":["..."],"style":"...","narrator":{{"voice":"warm"}},
+{{"title":"accurate title under 70 characters, no exaggeration","description":"YouTube description, 1-2 sentences","tags":["..."],{hashtags}"style":"...","narrator":{{"voice":"warm"}},
  "claims":[{{"claim":"a real-world claim the script makes","check":false}}],
  "scenes":[{{"title":"...","art":"...","show":"art","beats":[{{"text":"...","cam":"wide","cue":{{...}}}}]}}]}}"""
 
@@ -256,7 +260,7 @@ FORMULA_WORDS = {"hook", "setup", "set up", "escalation", "stakes", "stakes clim
                  "climax", "progression", "intro", "introduction", "outro", "ending", "conclusion", "cold open", "reveal"}
 
 
-def check_script(raw, seconds, fmt):
+def check_script(raw, seconds, fmt, avoid=()):
     """The script as the LLM wrote it -> a screenplay the long-film stages take (narrator only, no cast; claims as the first
     scene's facts). Raises ValueError with what to fix: the next try's prompt says it."""
     if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list) or not raw["scenes"]:
@@ -312,12 +316,12 @@ def check_script(raw, seconds, fmt):
     n = sc.spoken_words(sp)
     if not lo <= n <= hi:
         raise ValueError(f"the script has {n} spoken words; it must have {lo} to {hi}")
-    if fmt == "short":
-        first = re.split(r"(?<=[.!?…])\s+", scenes[0]["beats"][0]["text"])[0]
-        if sc.words(first) > 10 or first.rstrip().endswith("?") or re.match(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b", first):
-            raise ValueError("the hook (the first sentence) must be 10 words or fewer and a plain statement, not a question, Did you know, Imagine or Today")
-        if re.search(r"(?i)\b(subscribe|follow (us|me|for)|comments?|thanks for watching|let (us|me) know)\b", scenes[-1]["beats"][-1]["text"]):
-            raise ValueError("the last line of a Short must lead back to the hook, with no call to action")
+    if fmt == "short":                              # the playbook: hook, sentence length, no call to action, a fresh opening
+        problem = sc.narration_problem(" ".join(b["text"] for S in scenes for b in S["beats"]), avoid)
+        if problem:
+            raise ValueError(problem)
+        tags = [re.sub(r"[^A-Za-z0-9]", "", h) for h in raw.get("hashtags") or [] if isinstance(h, str)]
+        sp["description"] = (sp["description"] + "\n\n" + " ".join("#" + h for h in tags[:3] if h)).strip()
     scenes[0]["facts"] = [{"claim": sc.clip(c.get("claim"), 160), "check": bool(c.get("check"))} for c in (raw.get("claims") or [])
                           if isinstance(c, dict) and str(c.get("claim", "")).strip()][:10]
     return sp
@@ -551,8 +555,9 @@ def write(film, ask_llm):
         if m["format"] == "long" and m["target_seconds"] >= BATCH_FROM:
             sp = write_long(topic, m["target_seconds"], ask_llm, e.drawn_lessons(), film.say, film.dir)
         else:
-            sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
-                          lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
+            avoid = e.recent_openings()
+            sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons(), avoid=avoid),
+                          lambda raw: check_script(raw, m["target_seconds"], m["format"], avoid=avoid), "script", film.say, film.dir)
         sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer", look=m.get("look", "flat"))
         if sp["look"] in ("collage", "cosmic"):
             sp["style"] = COSMIC_STYLE if sp["look"] == "cosmic" else COLLAGE_STYLE
@@ -720,6 +725,21 @@ def self_test():
             raise AssertionError(f"accepted a bad script ({why})")
         except ValueError as err:
             assert why in str(err), err
+    # the playbook: no sentence over 18 words, a fresh opening, 1-3 hashtags in the description
+    wordy = "This armored fish ruled the warm shallow seas for three hundred sixty million years before the great sharks came."
+    assert sc.words(wordy) == 19
+    s0 = raw["scenes"][0]
+    for bad, avoid, why in ((dict(raw, scenes=[dict(s0, beats=[s0["beats"][0], dict(beat, text=wordy), beat])] + raw["scenes"][1:]), (), "18 words"),
+                            (raw, ["this armored fish had no"], "first five words")):
+        try:
+            check_script(json.loads(json.dumps(bad)), 50, "short", avoid=avoid)
+            raise AssertionError(f"accepted a bad script ({why})")
+        except ValueError as err:
+            assert why in str(err), err
+    tagged = check_script(json.loads(json.dumps(dict(raw, hashtags=["Deep sea", "fish!", "x", "y"]))), 50, "short")
+    assert tagged["description"].endswith("#Deepsea #fish #x") and "#" not in sp["description"]
+    assert "never over 18" in script_prompt("t", 40, "short") and "different first five words" in script_prompt("t", 40, "short", avoid=["a b c d e"])
+    assert "first five" not in script_prompt("t", 180, "long") and "hashtags" not in script_prompt("t", 180, "long")
     # the drawings: blocks out of a reply, and everything unsafe or self-running taken out
     reply = ('Here:\n=== s01 ===\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" data-focus="540,900" onload="x()">'
              '<defs><linearGradient id="g1"><stop offset="0" stop-color="#123"/></linearGradient></defs><style>*{animation:spin 1s}</style>'

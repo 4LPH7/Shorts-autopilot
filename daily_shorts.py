@@ -31,6 +31,30 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import footage  # noqa: E402  (sits next to this file)
+import lf_screenplay as sc  # noqa: E402
+
+# The stock maker's script rules before the playbook: a saved copy of exactly this text is replaced by the new default
+OLD_SCRIPT_RULES = (
+    "Write 150-165 words (about 63-69 seconds when spoken at this pace). "
+    "Intense, emotionally gripping, and razor-sharp—like revealing a forbidden psychological truth that hits right where it hurts. "
+    "First sentence is an irresistible curiosity hook exposing how our emotions are secretly manipulated, no greetings. "
+    "Fast, punchy sentences, raw emotional tension (fear, ambition, guilt, lust, hope), and vivid sensory language. "
+    "Unmask the hidden psychological trap with shocking clarity. "
+    "End with a provocative, debate-sparking question that compels viewers to comment."
+)
+# The playbook's script rules for the stock maker (docs/SHORTS_PLAYBOOK.md). In code, so a saved "script_rules" (a style
+# note) can never drop them; stock_script_problem checks the reply against them.
+STOCK_RULES = (
+    "These rules come first and override any style note below. Write 85 to 105 words, about 30 to 40 seconds spoken. "
+    "Sentence 1 is the hook: 10 words or fewer, a surprising true claim, number or result stated as fact; no greeting, "
+    "no question, never 'Did you know', 'Imagine', 'Today' or 'In this video'. Put a real number, name or date in the "
+    "first two sentences. No sentence over 18 words. Include one line of your own analysis, why it matters or what it "
+    "means for the viewer, not a description of the pictures. Every fact must be true and checkable; never exaggerate. "
+    "The last sentence echoes the hook's key word so the replay flows on; never ask to subscribe, like, follow or "
+    "comment. Plain spoken text only: no headings, emoji or stage directions."
+)
+STOCK_WORDS = (80, 115)                 # the band the stock script is checked against (the prompt asks for 85-105)
+STOCK_TRIES = 3                         # script tries before the last one is kept anyway
 
 DEFAULTS = {
     "niche": (
@@ -62,14 +86,8 @@ DEFAULTS = {
     "sfx_level": "subtle",              # sound effects: off, subtle (every other cut + big numbers) or full
                                         # (the "Multilingual" voices stall on the free Edge TTS service)
     "voice_rate": 1.1,                  # 1.0 = normal; 1.05 is lively without rushing; 1.1 for the 3.1 words/s explainer Shorts
-    "script_rules": (
-        "Write 150-165 words (about 63-69 seconds when spoken at this pace). "
-        "Intense, emotionally gripping, and razor-sharp—like revealing a forbidden psychological truth that hits right where it hurts. "
-        "First sentence is an irresistible curiosity hook exposing how our emotions are secretly manipulated, no greetings. "
-        "Fast, punchy sentences, raw emotional tension (fear, ambition, guilt, lust, hope), and vivid sensory language. "
-        "Unmask the hidden psychological trap with shocking clarity. "
-        "End with a provocative, debate-sparking question that compels viewers to comment."
-    ),
+    "script_rules": ("A calm, curious narrator revealing how one hidden everyday mechanism works: "
+                     "concrete, vivid and honest, never sensational."),   # the stock script's style; STOCK_RULES come first
     "monthly_uploads": 10,              # Upload-Post free plan; raise if you upgrade
     "quota_reset_day": 25,              # day of the month Upload-Post resets the quota (1-28)
     "meter_used": 0,                    # the calls/uploads shown on Upload-Post's meter...
@@ -179,6 +197,8 @@ def load_settings():
         s["short_maker"] = DEFAULTS["short_maker"]
     if s["short_look"] not in SHORT_LOOKS:
         s["short_look"] = DEFAULTS["short_look"]
+    if s["script_rules"] == OLD_SCRIPT_RULES:            # the old default, never edited: the new one
+        s["script_rules"] = DEFAULTS["script_rules"]
     QUOTA.update(reset_day=int(s["quota_reset_day"]), meter_used=int(s["meter_used"] or 0),
                  meter_date=s["meter_date"] or None)
     return s
@@ -661,6 +681,17 @@ def recent_tracks(n=2):
             meta = load_meta(folder, stem)
             rows.append((meta.get("rendered", ""), meta.get("music", "")))
     return [m for _, m in sorted(rows, reverse=True)[:n] if m and m != "none"]
+
+
+def recent_openings(n=5):
+    """The first five words of the latest Shorts' scripts, newest first, so the next one opens differently.
+    An explainer's script is "Narrator: ..." lines (story_short.script_text)."""
+    rows = []
+    for folder in (REVIEW, APPROVED, POSTED, CHECK):
+        for stem in stems(folder):
+            meta = load_meta(folder, stem)
+            rows.append((meta.get("rendered", ""), sc.opening(str(meta.get("script", "")).removeprefix("Narrator: "))))
+    return [o for _, o in sorted(rows, reverse=True)[:n] if o]
 
 
 def choose_track(settings, entries, ask_llm=None, topic="", script="", recent=()):
@@ -1288,6 +1319,23 @@ class Clock:
         print(f"[{name}] {self.rows[name]:.0f}s")
 
 
+def stock_script_prompt(s, lessons_text, avoid=(), fix=""):
+    """The stock maker's script prompt: the playbook rules first, so the 1900-character cut only ever trims the lessons."""
+    parts = [STOCK_RULES,
+             f"Recent Shorts opened with: {list(avoid)}. Open with different first five words." if avoid else "",
+             f"Fix this from the last try: {fix}" if fix else "",
+             f"Style notes: {s['script_rules']}", lessons_text]
+    return "\n".join(p for p in parts if p).strip()[:1900]              # MPT caps the script prompt at 2000 characters
+
+
+def stock_script_problem(script, avoid=()):
+    """What a stock script breaks of the playbook (word band, hook, sentence length, ending, opening), or ""."""
+    n = sc.words(script)
+    if not STOCK_WORDS[0] <= n <= STOCK_WORDS[1]:
+        return f"the script has {n} words; it must have {STOCK_WORDS[0]} to {STOCK_WORDS[1]}"
+    return sc.narration_problem(script, avoid)
+
+
 def render_one(M, s):
     clock = Clock()
     ask_llm = lambda prompt: ask(M.llm, prompt)           # noqa: E731
@@ -1296,13 +1344,16 @@ def render_one(M, s):
     if applied:
         print(f"Lessons applied from your rejections: {applied} rule(s)")
     topic = pick_topic(M.llm, s, lessons)
-    # MPT caps the script prompt at 2000 characters
-    script_prompt = (f"{s['script_rules']}\n"
-                     f"Demographic emotional hooks map: {AUDIENCE_HOOKS}\n"
-                     f"{lessons_block(lessons, 'script')}").strip()[:1900]
-    script = M.llm.generate_script(video_subject=topic, language=s["language"], video_script_prompt=script_prompt)
-    if not script or script.startswith("Error"):
-        raise RuntimeError(f"script failed: {script}")
+    avoid, problem = recent_openings(), ""
+    for _ in range(STOCK_TRIES):                           # checked against the playbook; the last try is kept anyway
+        prompt = stock_script_prompt(s, lessons_block(lessons, "script"), avoid, problem)
+        script = M.llm.generate_script(video_subject=topic, language=s["language"], video_script_prompt=prompt)
+        if not script or script.startswith("Error"):
+            raise RuntimeError(f"script failed: {script}")
+        problem = stock_script_problem(script, avoid)
+        if not problem:
+            break
+        print(f"Script retry: {problem}")
     print("Topic:", topic)
     clock.mark("topic and script")
 
@@ -1363,7 +1414,7 @@ def render_one(M, s):
         "topic": topic,
         "title": social.get("title") or topic,           # editable in the app before approving
         "description": social.get("caption", ""),
-        "tags": social.get("hashtags", []),
+        "tags": social.get("hashtags", [])[:5],          # a few hashtags; a long list reads as spam
         "music": track or "none",
         "motion": s["motion_level"] if (work / "motion.json").exists() else "off",
         "look": s["look"],
@@ -1377,6 +1428,7 @@ def render_one(M, s):
         "clips": [c["id"] for c in used],
         "lessons_applied": applied,
         "script": script,
+        "script_check": problem,                          # "" when the script meets the playbook
         "rendered": datetime.now().isoformat(timespec="seconds"),
     }, indent=2, ensure_ascii=False), encoding="utf-8")
     with HISTORY.open("a", encoding="utf-8") as f:
@@ -1646,6 +1698,21 @@ def self_test():
     assert parse_topics(reply, [], 5) == ["Why rich people rent", "The latte myth"]
     assert parse_topics(reply, ["the latte myth"], 5) == ["Why rich people rent"]
     assert DEFAULTS["short_maker"] == "ai" and DEFAULTS["short_look"] == "collage" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
+    # the stock script: the playbook rules lead the prompt and survive the length cut; the reply is checked against them
+    p = stock_script_prompt(DEFAULTS, "")
+    assert p.startswith(STOCK_RULES[:60]) and len(p) <= 1900 and "lust" not in p and "18 words" in p
+    p = stock_script_prompt(DEFAULTS, "x" * 5000)
+    assert STOCK_RULES in p and len(p) <= 1900
+    assert "Fix this from the last try: f" in stock_script_prompt(DEFAULTS, "", ["a b"], "f") and "different first five" in stock_script_prompt(DEFAULTS, "", ["a b"])
+    good = ("Stores hide the cheapest milk at the very back. "
+            + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 6
+            + "That walk is why the milk stays at the back.")
+    assert STOCK_WORDS[0] <= sc.words(good) <= STOCK_WORDS[1] and stock_script_problem(good) == ""
+    for bad, avoid, why in (("Stores always hide the cheapest milk at the very far back. " + good.split(". ", 1)[1], (), "hook"),
+                            (good + " Subscribe for more.", (), "call to action"), ("Short. " * 10, (), "words"),
+                            (good, ["stores hide the cheapest milk"], "first five words"),
+                            (good.replace("many buy one.", "many of them buy a bag or two.", 1), (), "18 words")):
+        assert why in stock_script_problem(bad, avoid), (why, stock_script_problem(bad, avoid))
     import lf_voice
     assert not any("Multilingual" in v[0] for v in lf_voice.VOICE_MAP.values())          # those stall on the free Edge service
     src = "# c\nCalm.mp3 | YouTube Audio Library | calm, soft\nloose.mp3\nnotes.txt | x\ngone.mp3 | YTAL"
@@ -1901,6 +1968,11 @@ def self_test():
                 assert load_settings()["short_maker"] == want, (m, want)
             SETTINGS.write_text('{"short_look": "flat"}', encoding="utf-8")
             assert load_settings()["short_look"] == "collage"
+            # the old default script rules (a word count and a comment question) become the new style note; your own stay
+            SETTINGS.write_text(json.dumps({"script_rules": OLD_SCRIPT_RULES}), encoding="utf-8")
+            assert load_settings()["script_rules"] == DEFAULTS["script_rules"]
+            SETTINGS.write_text(json.dumps({"script_rules": "my rules"}), encoding="utf-8")
+            assert load_settings()["script_rules"] == "my rules"
             try:
                 save_settings({**DEFAULTS, "run_times": ["99:00"]})
                 raise AssertionError("bad time saved")
@@ -2008,8 +2080,10 @@ def self_test():
             (REVIEW / "r1.mp4").write_bytes(b"x")
             (REVIEW / "r1.json").write_text('{"music": "x.mp3", "rendered": "2026-10-01T10:00:00"}', encoding="utf-8")
             (REVIEW / "r2.mp4").write_bytes(b"x")
-            (REVIEW / "r2.json").write_text('{"music": "y.mp3", "rendered": "2026-10-02T10:00:00"}', encoding="utf-8")
+            (REVIEW / "r2.json").write_text(json.dumps({"music": "y.mp3", "rendered": "2026-10-02T10:00:00",
+                                                        "script": "Narrator: Milk sits at the back on purpose.\nNarrator: x"}), encoding="utf-8")
             assert recent_tracks(2) == ["y.mp3", "x.mp3"] and recent_tracks(1) == ["y.mp3"]
+            assert recent_openings() == ["milk sits at the back"], recent_openings()
 
             # lock is exclusive while held, free afterwards
             with RunLock():
