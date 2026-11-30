@@ -1591,9 +1591,11 @@ def make_short(M, s, record):
         print(f"RENDER FAILED: {type(e).__name__}: {e}")
 
 
-def run(mode):
-    """mode: "run" (scheduled), "dry" or "render"."""
+def run(mode, maker=None):
+    """mode: "run" (scheduled), "dry" or "render". maker ("stock" | "ai") overrides the Settings choice for this run only."""
     s = load_settings()
+    if maker in SHORT_MAKERS:
+        s = {**s, "short_maker": maker}
     times = parse_times(s["run_times"])
     M = load_mpt()
     mpt_dir, upload_post = Path(M.config.root_dir), M.upload_post
@@ -2315,7 +2317,8 @@ def run_command(args):
                 i = args.index("--remix")
                 remix_music(load_mpt(), args[i + 1], None if args[i + 2] == "none" else args[i + 2])
                 return 0
-            return run(mode)
+            maker = args[args.index("--maker") + 1] if "--maker" in args and args.index("--maker") + 1 < len(args) else None   # --render --maker stock|ai
+            return run(mode, maker)
     except AlreadyRunning:
         print("Another run is in progress; skipping this one.")
         return 0
