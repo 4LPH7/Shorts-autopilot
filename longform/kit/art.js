@@ -52,9 +52,13 @@
       if (!f || f === 'none' || f.startsWith('url(') || f === 'transparent') return;
       let b;
       try { b = n.getBBox(); } catch (e) { return; }
-      if (b.width * b.height < 1600) return;
+      if (b.width * b.height < 600) return;
       if (!n.getAttribute('stroke') || n.getAttribute('stroke') === 'none') { n.setAttribute('stroke', f); n.setAttribute('stroke-width', '5'); }
-      n.setAttribute('fill-opacity', '0.07');
+      n.setAttribute('fill', 'none');                       // none, not a low opacity: the draw-on reveal fades fills back in
+      n.style.fill = 'none';
+    });
+    svg.querySelectorAll('[stroke-width]').forEach((n) => {   // a thick stroke reads as a solid bar: line art stays a hairline
+      if ((parseFloat(n.getAttribute('stroke-width')) || 0) > 9) n.setAttribute('stroke-width', '6');
     });
     svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:grayscale(1) sepia(.85) saturate(2.2) brightness(1.12) drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
     tl.fromTo(svg, { scale: 0.94, opacity: 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
