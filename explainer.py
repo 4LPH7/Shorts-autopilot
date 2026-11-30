@@ -112,6 +112,7 @@ Rules:{tall}
 - "art": what the scene's illustration shows, for the illustrator: the main subject, the setting, what moves (one or two sentences). Never text; generic drawn people and invented products, no real people, brands or logos. Keep subjects and setting consistent from scene to scene.
 - "show" per scene, how it is pictured: "art" (the illustration; the default), "draw" (the same illustration drawn on like a whiteboard: for a mechanism or a process), "type" (no illustration, the narration's own words large on screen: for the hook or the twist, at most a third of the scenes), "chart" (a bar chart instead of an illustration, only when the scene compares three or more real numbers: add "data":{{"title":"Bite force, newtons","values":[900,1800,7400],"labels":["Human","Lion","Fish"]}}), "line" (a line graph that draws itself while its big number counts up, only for one real number that grows or falls over time: add "data":{{"title":"Phones sold, millions","values":[1,4,12,40],"prefix":"","suffix":"M","decimals":0}}; the count lands on the last value, or on "final" if given). Never the same "show" other than "art" twice in a row; vary them so the video does not look like one picture after another.
 - "style": ONE drawing style and palette for every illustration (e.g. 'flat vector, deep teal ocean palette with warm orange accents, soft gradients, rounded shapes').
+- Each scene "title" is its on-screen headline: 2 to 5 words saying what that scene shows (e.g. 'Twenty-four jams, no sale'), never a section name like Hook, Setup, Escalation, Pivot, Mechanism or Payoff.
 - "cam" per beat: "wide" (the whole picture), "mid" or "close" (in on the main subject). Change it every 2 or 3 beats; close for the most surprising fact.
 - "cue" puts a fact card on screen while the beat plays, at most one per 20 seconds, kinds {list(cues)}: {{"kind":"stat","value":"3.5 m","label":"short label"}}, {{"kind":"list","title":"...","items":["...","..."]}}, {{"kind":"year","text":"360M years ago"}}, {{"kind":"stamp","text":"NO TEETH"}}, {{"kind":"quote","text":"...","who":"..."}}{extra}. Card text is shown, so digits are fine there.
 - Narrator voice "deep" or "warm".
@@ -251,6 +252,10 @@ def check_niches(raw, n=8):
     return out[:n]
 
 
+FORMULA_WORDS = {"hook", "setup", "set up", "escalation", "stakes", "stakes climb", "pivot", "twist", "mechanism", "payoff", "pay off",
+                 "climax", "progression", "intro", "introduction", "outro", "ending", "conclusion", "cold open", "reveal"}
+
+
 def check_script(raw, seconds, fmt):
     """The script as the LLM wrote it -> a screenplay the long-film stages take (narrator only, no cast; claims as the first
     scene's facts). Raises ValueError with what to fix: the next try's prompt says it."""
@@ -281,7 +286,9 @@ def check_script(raw, seconds, fmt):
         if beats and not art and show in ("art", "draw"):
             raise ValueError(f"scene {i} has no 'art' description for the illustrator")
         if beats:
-            scenes.append({"id": f"s{len(scenes) + 1:02d}", "title": sc.clip(s.get("title"), 60) or f"Scene {len(scenes) + 1}", "art": art,
+            title = sc.clip(s.get("title"), 60)          # a section name ("Setup", "Payoff") is no headline: shown as a label, it says nothing
+            title = "" if re.sub(r"[^a-z ]", "", title.lower()).strip() in FORMULA_WORDS else title
+            scenes.append({"id": f"s{len(scenes) + 1:02d}", "title": title, "art": art,
                            "show": show, **({"data": data} if show in ("chart", "line") else {}),
                            "chapter": fmt == "long" and bool(s.get("chapter")) and show in ("art", "draw"), "rehook": sc.clip(s.get("rehook"), 48),
                            "room": "void", "tone": "day", "cast": [], "pos": {}, "start": {}, "beats": beats})
@@ -571,6 +578,7 @@ def attach_art(scenes, folder, world, sp=None):
         if look == "cosmic":
             show = "draw" if show == "art" else show           # every line-art icon draws itself on, as it is spoken
             S.update(n=i, finale=i == len(scenes) - 1)          # the last scene ends on the gold particle swirl
+            S["events"] = [e for e in S["events"] if e["do"] != "shot"]   # one steady frame that drifts: push-ins crop the title label
             S["cover_in"] = S["cover_in"] if i == 0 else "fade"  # dips through black, never a hard cut or a slide
             S["cover_out"] = S["cover_out"] if i == len(scenes) - 1 else "fade"
         svg = path.read_text(encoding="utf-8") if show in ("art", "draw") else plain_art(world)
@@ -786,7 +794,10 @@ def self_test():
         assert all(S["look"] == "cosmic" and S["n"] == i for i, S in enumerate(cos)) and [S["finale"] for S in cos] == [False, False, False, True]
         assert all(S["cover_out"] == "fade" for S in cos[:-1]) and all(S["cover_in"] == "fade" for S in cos[1:])
         assert cos[0]["show"] == "draw" and cos[2]["show"] == "chart" and cos[3]["show"] == "type"
+        assert not any(e["do"] == "shot" for S in cos for e in S["events"])
     assert "cosmic" in LOOKS and "NO background" in COSMIC_STYLE
+    named = check_script(json.loads(json.dumps(dict(raw, scenes=[dict(raw["scenes"][0], title="Setup")] + raw["scenes"][1:]))), 50, "short")
+    assert named["scenes"][0]["title"] == "" and named["scenes"][1]["title"] == "S1"           # a section name is dropped, a headline kept
     # the "line" show: a valid graph is kept with its count settings; one number is no line (the drawing instead)
     lined = dict(raw, scenes=[dict(raw["scenes"][0], show="line", data={"title": "Sales", "values": [1, 3, 9], "suffix": "%", "decimals": 5}),
                               dict(raw["scenes"][1], show="line", data={"values": [5]})] + raw["scenes"][2:])

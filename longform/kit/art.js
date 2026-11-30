@@ -39,7 +39,24 @@
   // cosmic: the line-art icon glows and floats; the scene's title sits under it in bold, its last word in gold italic
   function glow(tl, host, svg, S, W, H) {
     const tall = H > W;
-    svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
+    // the illustrator does not always obey: a backdrop it drew (a filled rect over most of the frame) would hide space, so it
+    // goes; and every colour is pulled to one warm gold tone, so stray reds and blues still read as glowing line art
+    svg.querySelectorAll('rect').forEach((n) => {
+      const w = parseFloat(n.getAttribute('width')) || 0, h = parseFloat(n.getAttribute('height')) || 0, f = (n.getAttribute('fill') || '').toLowerCase();
+      const pct = (a) => String(n.getAttribute(a) || '').endsWith('%');
+      if (f !== 'none' && ((pct('width') && w >= 50) || w >= W * 0.5) && ((pct('height') && h >= 30) || h >= H * 0.3)) n.remove();
+    });
+    // filled blocks (shelves, a solid person) become glowing outlines: line art, like the rest; small dots stay solid
+    svg.querySelectorAll('rect,ellipse,circle,polygon,path').forEach((n) => {
+      const f = (n.getAttribute('fill') || getComputedStyle(n).fill || '').toLowerCase();
+      if (!f || f === 'none' || f.startsWith('url(') || f === 'transparent') return;
+      let b;
+      try { b = n.getBBox(); } catch (e) { return; }
+      if (b.width * b.height < 1600) return;
+      if (!n.getAttribute('stroke') || n.getAttribute('stroke') === 'none') { n.setAttribute('stroke', f); n.setAttribute('stroke-width', '5'); }
+      n.setAttribute('fill-opacity', '0.07');
+    });
+    svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:grayscale(1) sepia(.85) saturate(2.2) brightness(1.12) drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
     tl.fromTo(svg, { scale: 0.94, opacity: 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
     tl.to(svg, { y: -H * 0.012, duration: Math.max(1, S.dur), ease: 'sine.inOut' }, 0.7);
     if (!S.label) return;
@@ -99,18 +116,29 @@
     const tall = H > W, box = document.createElement('div'), P = pal(S);
     box.style.cssText = `position:absolute;left:${W * 0.08}px;width:${W * 0.84}px;top:0;height:${H * (tall ? 0.7 : 0.9)}px;`;
     host.appendChild(box);
+    // whole sentences, not caption chunks: word-timed captions come in 3-word pieces, which made a type scene flash 1 to 3
+    // words on an empty frame. Each word still lands when it is spoken (its own time), or on a quick stagger when untimed.
+    const sents = [];
+    let cur = null;
     (S.caps || []).forEach((c) => {
-      const words = String(c.text).split(/\s+/).filter(Boolean);
+      cur ||= { t: c.t, words: [] };
+      const ws = c.words || String(c.text).split(/\s+/).filter(Boolean).map((w, i, a) => ({ w, t: c.t + (i * c.d * 0.7) / a.length }));
+      cur.words.push(...ws);
+      cur.end = c.t + c.d;
+      if (/[.!?]["')]?$/.test(String(c.text).trim())) { sents.push(cur); cur = null; }
+    });
+    if (cur) sents.push(cur);
+    sents.forEach((s, k) => {
+      const words = s.words.map((w) => w.w), until = sents[k + 1] ? sents[k + 1].t : Math.max(s.end, S.dur - 0.05);
       const size = Math.round((tall ? 124 : 112) * Math.min(1, Math.sqrt(9 / Math.max(9, words.length))));   // long sentences shrink to fit
       const d = document.createElement('div');
       d.style.cssText = `position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:0 ${size * 0.28}px;opacity:0;${P.f}font-weight:900;font-size:${size}px;line-height:1.14;color:${P.ink};${P.shadow}`;
       d.innerHTML = words.map((w, i) => `<span style="display:inline-block;${i === words.length - 1 ? P.mark : ''}">${esc(w)}</span>`).join('');
       box.appendChild(d);
-      tl.set(d, { opacity: 1 }, c.t);
-      tl.set(d, { opacity: 0 }, c.t + c.d);
-      const step = Math.min(0.22, (c.d * 0.7) / Math.max(1, words.length));
-      [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: size * 0.35 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out' }, c.t + i * step));
-      if (S.look === 'collage') tl.fromTo(d.lastChild, { backgroundSize: '0% 56%' }, { backgroundSize: '100% 56%', duration: 0.32, ease: 'power3.out' }, c.t + (words.length - 1) * step + 0.22);   // the pen sweeps the key word
+      tl.set(d, { opacity: 1 }, s.t);
+      tl.set(d, { opacity: 0 }, until);
+      [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: size * 0.35 }, { opacity: 1, y: 0, duration: 0.24, ease: 'power3.out' }, Math.max(s.t, s.words[i].t - 0.04)));
+      if (S.look === 'collage') tl.fromTo(d.lastChild, { backgroundSize: '0% 56%' }, { backgroundSize: '100% 56%', duration: 0.32, ease: 'power3.out' }, s.words[words.length - 1].t + 0.18);   // the pen sweeps the key word
     });
   }
   // show "chart": S.data = {title, values, labels} as full-frame bars that grow one after another, the last one in gold
