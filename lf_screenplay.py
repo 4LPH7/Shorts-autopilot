@@ -139,13 +139,17 @@ def story_ideas_prompt(n, used=(), kind="true"):
 def parse_json(reply):
     """The first JSON object or array in an LLM reply (it may be wrapped in prose or a code fence)."""
     text = re.sub(r"^```(?:json)?|```$", "", reply.strip(), flags=re.M)
+    err = None
     for opener, closer in (("{", "}"), ("[", "]")):
         a, b = text.find(opener), text.rfind(closer)
         if a != -1 and b > a:
             try:
                 return json.loads(text[a:b + 1])
-            except ValueError:
-                continue
+            except json.JSONDecodeError as e:
+                err = err or e                                   # the object's error, not the inner array's
+    if err:
+        near = err.doc[max(0, err.pos - 60):err.pos + 20]
+        raise ValueError(f"invalid JSON: {err.msg} at char {err.pos}: ...{near}...")
     raise ValueError("the reply holds no JSON")
 
 

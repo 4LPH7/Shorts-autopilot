@@ -50,17 +50,43 @@ def env():
     return e
 
 
-def cli(*args, timeout=1800, log=None):
-    """One Kino command; its output (all of it appended to `log`), or RuntimeError with the tail. Success is the return code."""
-    if not (HOME / "bin" / "stickman.mjs").exists():
-        raise RuntimeError(f"Stickman Kino is not installed at {HOME} (set STICKMAN_HOME)")
+KOKORO_MISSING = "kokoro-onnx package is not installed"
+
+
+def _run(args, timeout, log):
     r = subprocess.run(["node", str(HOME / "bin" / "stickman.mjs"), *map(str, args)], capture_output=True, text=True, encoding="utf-8",
                        errors="replace", env=env(), timeout=timeout, cwd=str(HOME))
     out = (r.stdout or "") + (r.stderr or "")
     if log:
         with open(log, "a", encoding="utf-8") as f:
             f.write(f"\n==== stickman {' '.join(map(str, args))} (exit {r.returncode}) ====\n{out}")
-    if r.returncode:
+    return r.returncode, out
+
+
+def cli(*args, timeout=1800, log=None):
+    """One Kino command; its output (all of it appended to `log`), or RuntimeError with the tail. Success is the return code.
+    "audio" runs under the shared render lock after a warm-up import of kokoro_onnx: HyperFrames probes the package with a
+    10 s import limit that a cold cache or a busy PC overruns (14 s measured), and then calls it "not installed"."""
+    if not (HOME / "bin" / "stickman.mjs").exists():
+        raise RuntimeError(f"Stickman Kino is not installed at {HOME} (set STICKMAN_HOME)")
+    if args[0] != "audio":
+        code, out = _run(args, timeout, log)
+    else:
+        import daily_shorts as e
+        with e.RunLock(wait=3600, path=HERE / "longform" / ".render.lock"):
+            py = env().get("HYPERFRAMES_PYTHON")
+            try:
+                if py:
+                    subprocess.run([py, "-c", "import kokoro_onnx"], capture_output=True, timeout=300, env=env())
+            except (OSError, subprocess.TimeoutExpired):
+                pass                                                   # only a warm-up; the real run reports any error
+            code, out = _run(args, timeout, log)
+            if code and KOKORO_MISSING in out:                         # the probe timed out; the cache is warm now
+                code, out = _run(args, timeout, log)
+            if code and KOKORO_MISSING in out:
+                raise RuntimeError("stickman audio failed: HyperFrames' 10-second kokoro_onnx import check timed out twice "
+                                   "(the package is installed; the PC was too busy). Run it again when nothing else renders.")
+    if code:
         raise RuntimeError(f"stickman {args[0]} failed: {out[-600:].strip()}")
     return out
 
@@ -94,10 +120,10 @@ Rules:
   hook / props: {{"props":[{{"name","label" (up to 8 characters; digits only if said),"at"}}] 1 to 3,"mark":{{"kind":"x|glow|grey|shrink|grow","prop":index,"at"}}}}
     a prop must be named in that scene's words (its name or a plain synonym: cash for money, shop for store)
   versus: {{"left":{{"title","prop"}},"right":{{"title","prop"}},"winner":"left|right","at"}}  (both props said)
-  number: {{"value":84,"prefix":"","suffix":"%","label","say":"eighty four percent" (exactly as spoken),"at"}}
+  number: {{"value":<the number said>,"prefix":"","suffix":"%","label","say":"<the number exactly as spoken>","at"}}  (the figure must be in "claims")
   chart: {{"kind":"bar|line","bars":[{{"label" (up to 8 characters),"value"}}] 2 to 4,"suffix","source" or "illustrative":true,"at"}}
   flow: {{"nodes":[{{"label" (up to 14 characters),"at"}}] 2 to 4}}  (one step per spoken cue word)
-  icons: {{"prop","k":7,"say":"seven in ten","at"}}  (k of 10 people or things)
+  icons: {{"prop","k":<k>,"say":"<k> in ten, as spoken","at"}}  (k of 10 people or things; the figure must be in "claims")
   myth: {{"myth" (up to 6 words),"fact" (up to 6 words),"at_strike","at_swap"}}
   story: {{"set":"room|office|city|park|stage","move":{{"do":"walk|run|sneak|jump|sit|fall","to":prop said,"at"}},"hold":false}}
   payoff: {{"gesture":one of {list(st.GESTURES)},"at"}}  (the hook's props come back by themselves)
@@ -149,6 +175,11 @@ def check_plan(raw, seconds, props, speed=1.0, avoid=()):
     hashtags = [h.strip().lstrip("#") for h in (raw.get("hashtags") or []) if isinstance(h, str) and re.fullmatch(r"#?\w{2,30}", h.strip())][:3]
     claims = [{"claim": sc.clip(c.get("claim"), 200), "check": sc.clip(c.get("check"), 200)} for c in (raw.get("claims") or [])
               if isinstance(c, dict) and c.get("claim")][:8]
+    for k, s in enumerate(scenes):
+        fig = st.unsourced_figure(s, claims)
+        if fig:
+            raise ValueError(f"scene {k + 1} shows {fig} but no claim states that figure with how to check it; "
+                             "add the claim or use another template")
     notes = [sc.clip(raw.get("note"), 200)] + ["The chart's numbers are illustrative." for s in scenes if s["slots"].get("illustrative")][:1]
     desc = " ".join(x for x in [sc.clip(raw.get("description"), 400)] + notes if x)          # the note goes here, never on screen
     desc += ("\n\n" + " ".join(f"#{h}" for h in ["Shorts"] + hashtags)) if hashtags else "\n\n#Shorts"

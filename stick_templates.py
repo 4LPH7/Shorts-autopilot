@@ -26,6 +26,7 @@ MUSIC = ("suspense", "calm-piano", "lofi", "uplifting", "playful", "corporate", 
 SEAMS = ("slide-up", "iris", "wipe-left", "ink", "zoom")
 TYPE_FX = ("words", "wipe", "rise", "letters")
 MAX_GAP = {"9:16": 2.5, "16:9": 3.0}
+MUTED = "#9C9CA6"   # Kino dark theme muted: props and tint() take a CSS colour, not a theme name (sc.col is not applied there)
 SEAM_D, CAM_TEMPLATES = 0.4, ("hook", "props", "versus", "story", "payoff")   # diagrams: a still camera (a zoom pushed their top rows into the headline)
 MONEY = re.compile(r"(?i)\b(money|price|prices|priced|dollars?|cash|pay|paid|pays|cost|costs|cents?|coins?|bucks|spend|spent|\$\d)")
 NOT_HEADLINE = re.compile(r"(?i)^\s*\w+(\s\w+)?\s+(is|was|are)\s+(not|never)\b")
@@ -107,7 +108,8 @@ def headline_problem(h, vo):
         return f"headline '{h}' has {n} words; it needs 2 to 6"
     if len(br) != 1:
         return f"headline '{h}' needs exactly one [bracketed] word"
-    if not all(t in tokens(vo) for t in tokens(br[0])) or not tokens(br[0]):
+    said = set(tokens(vo))
+    if not all({t, t + "s", t + "es"} & said for t in tokens(br[0])) or not tokens(br[0]):   # plural ok, as prop_matches
         return f"the bracketed word in '{h}' is not said in that scene"
     if NOT_HEADLINE.search(plain):
         return f"headline '{h}' is an 'X is not Y' line; name the concrete thing instead"
@@ -201,6 +203,41 @@ def _slots(t, sl, vo, text, known, uses, fmt):
     return None
 
 
+def _why(t, sl, vo, text, known, uses):
+    """Why _slots(t) gave None, in words the LLM can act on (its retry message)."""
+    def said(w):
+        return f"'{w}' is not said" if w else "a cue word is missing"
+    if t in ("props", "hook"):
+        for p in [p for p in (sl.get("props") or []) if isinstance(p, dict)][:3]:
+            name = p.get("name")
+            if name not in known:
+                return f"'{name}' is not a catalogue prop"
+            if not prop_matches(name, text):
+                return f"prop '{name}' is not said"
+            if uses.get(name, 0) >= 2:
+                return f"{name} already shown in 2 scenes"
+        return 'no "props" listed'
+    if t == "versus":
+        sides = [sl.get(k) if isinstance(sl.get(k), dict) else {} for k in ("left", "right")]
+        bad = next((s.get("prop") for s in sides if s.get("prop") not in known or not prop_matches(s["prop"], text)), None)
+        return f"side prop {bad!r} is missing, not a catalogue prop or not said"
+    if t == "number":
+        return '"value" is not a number' if _num(sl.get("value")) is None else said(clip(sl.get("say"), 40))
+    if t == "chart":
+        return 'it needs 2 to 4 bars with numbers and a "source"'
+    if t == "flow":
+        return 'it needs 2 to 4 nodes, each with a "label" and an "at" word that is said'
+    if t == "icons":
+        k = sl.get("k")
+        return '"k" must be a whole number 1 to 9' if not isinstance(k, int) or not 1 <= k <= 9 else said(clip(sl.get("say"), 40))
+    if t == "myth":
+        return '"at_strike" and "at_swap" must be said words; myth and fact up to 6 words each'
+    if t == "story":
+        to = (sl.get("move") or {}).get("to") if isinstance(sl.get("move"), dict) else None
+        return f'"move" needs "do" from {list(MOVES)} and "to" a catalogue prop that is said (got {to!r})'
+    return "the template is unknown"
+
+
 def hook_problem(vo, known):
     first = re.split(r"(?<=[.!?])\s", vo.strip())[0]
     if len(first.split()) > 10:
@@ -234,11 +271,13 @@ def check_scene(raw, i, n, known, uses, fmt="9:16", hook_props=()):
             raise ValueError(problem)
     sl = raw.get("slots") if isinstance(raw.get("slots"), dict) else {}
     text = vo + " " + headline
-    slots = _slots(t, sl, vo, text, known, uses, fmt)
+    slots, why = _slots(t, sl, vo, text, known, uses, fmt), ""
     if slots is None and t not in ("hook", "props", "payoff"):
+        why = f"{t}: {_why(t, sl, vo, text, known, uses)}; "
         t, slots = "props", _slots("props", sl, vo, text, known, uses, fmt)
     if slots is None:
-        raise ValueError(f"scene {i + 1} ({t}) shows nothing: name a catalogue prop it says, or fill a template it can meet")
+        raise ValueError(f"scene {i + 1} shows nothing ({why}{t}: {_why(t, sl, vo, text, known, uses)}): "
+                         "name a catalogue prop it says, or fill a template it can meet")
     a = raw.get("action") if isinstance(raw.get("action"), dict) else {}
     out = {"vo": vo, "headline": headline, "accent": raw.get("accent") if raw.get("accent") in ACCENTS else "a2", "template": t,
            "action": {"do": a.get("do") if a.get("do") in GESTURES else "present", "at": word(a.get("at"), vo)},
@@ -246,6 +285,30 @@ def check_scene(raw, i, n, known, uses, fmt="9:16", hook_props=()):
     if t == "payoff":
         out["slots"] = {**slots, "props": [dict(p, at=None) for p in hook_props]}
     return out
+
+
+def sourced_claims(claims):
+    """Claims with a way to check them ("source" in long films, "check" in Shorts) and not marked illustrative."""
+    return [c for c in claims or () if isinstance(c, dict) and c.get("claim") and (c.get("source") or c.get("check"))
+            and not c.get("illustrative")]
+
+
+def unsourced_figure(s, claims):
+    """The figure of a checked number or icons scene when no sourced claim states it (digits or as spoken), else None."""
+    sl = s["slots"]
+    if s["template"] == "number":
+        v = sl["value"]
+        figs, shown = [str(int(v)) if v == int(v) else str(v)], f"{sl['prefix']}{str(int(v)) if v == int(v) else v}{sl['suffix']}"
+    elif s["template"] == "icons":
+        k = sl["k"]
+        figs, shown = [f"{k} in 10", f"{k} out of 10", f"{k} of 10", f"{k * 10}%", f"{k * 10} percent"], f"{k} in 10"
+    else:
+        return None
+    for c in sourced_claims(claims):
+        text = str(c["claim"]).replace(",", "")
+        if spoken(sl["say"], text) or any(re.search(rf"(?<![\d.]){re.escape(f)}(?![\d])", text) for f in figs):
+            return None
+    return shown
 
 
 def scene_props(s):
@@ -383,7 +446,7 @@ class _Clip:
         self.W, self.H, self.G = self.L["W"], self.L["H"], self.L["ground"]
         self.decl, self.ev, self.fig, self.iv, self.busy, self.cam, self.seq = [], [], [], [], [], [], 0
         self.anchor, self.things, self.boxes, self.hd, self.fx = (self.W / 2, self.H * 0.3), [], [], None, None
-        self.fsize = self.L["figure"]["size"]
+        self.fsize, self.zmax = self.L["figure"]["size"], 1.0
 
     def at(self, t, line, d=0.5, kind="action"):
         self.seq += 1
@@ -454,7 +517,7 @@ def _draw_mark(c, m, t):
     elif m["kind"] == "glow":
         c.at(t, f'{name}.glow({n2(t)}, 1.2, "a3"); {name}.pulse({n2(t)}, 1.12, 0.4);', 1.2)
     elif m["kind"] == "grey":
-        c.at(t, f'{name}.tint("muted", {n2(t)}, 0.4);', 0.4)
+        c.at(t, f'{name}.tint("{MUTED}", {n2(t)}, 0.4);', 0.4)
     else:
         k = 0.6 if m["kind"] == "shrink" else 1.3
         c.at(t, f'{name}.scaleTo({k}, {n2(t)}, 0.5, {j("power3.out" if k < 1 else "back.out(1.4)")});', 0.5)
@@ -510,9 +573,9 @@ def _visual(c, i, b):
         L = c.L["icons"]
         x0, y0 = W / 2 - (L["cols"] - 1) * L["gap"] / 2, H * L["y"] - L["gap"] / 2
         pts = [[round(x0 + (k % L["cols"]) * L["gap"]), round(y0 + (k // L["cols"]) * L["gap"])] for k in range(10)]
-        c.decl.append(f'const ic = {j(pts)}.map(([x, y]) => sc.prop({j(sl["prop"])}, {{ x, y, size: {L["size"]}, color: "muted" }}));')
+        c.decl.append(f'const ic = {j(pts)}.map(([x, y]) => sc.prop({j(sl["prop"])}, {{ x, y, size: {L["size"]}, color: "{MUTED}" }}));')
         c.at(b["reveal"], f'ic.forEach((p, k) => p.pop({n2(b["reveal"])} + 0.05 * k, 0.4, {{ ease: "back.out(1.4)" }}));', 0.9)
-        c.at(b["mark"], f'ic.slice({sl["k"]}).forEach(p => p.tint("muted", {n2(b["mark"])}, 0.3)); '      # the k stay lit, the rest go grey
+        c.at(b["mark"], f'ic.slice({sl["k"]}).forEach(p => p.tint("{MUTED}", {n2(b["mark"])}, 0.3)); '      # the k stay lit, the rest go grey
                         f'ic.slice(0, {sl["k"]}).forEach((p, k) => p.pulse({n2(b["mark"])} + 0.06 * k, 1.15, 0.36));', 0.4 + 0.06 * sl["k"])
         for x, y in pts:
             c.boxes.append((x - L["size"] / 2, y - L["size"] / 2, x + L["size"] / 2, y + L["size"] / 2))
@@ -538,7 +601,7 @@ def _visual(c, i, b):
             c.at(tk + 0.6, f"v{k}.bob({n2(tk + 0.6)}, {n2(c.dur)}, 4, {2.2 + 0.4 * k:.1f});", c.dur - tk - 0.6, "ambient")
         c.at(0.3, f'sc.text("vs", {{ x: {W // 2}, y: {y}, size: 72, color: "muted" }}).in(0.3, "pop");', 0.4)
         win, lose = (0, 1) if sl["winner"] == "left" else (1, 0)
-        c.at(b["mark"], f'v{win}.glow({n2(b["mark"])}, 1.2, "a3"); v{win}.scaleTo(1.15, {n2(b["mark"])}, 0.5, "back.out(1.4)"); v{lose}.tint("muted", {n2(b["mark"])}, 0.4);', 1.2)
+        c.at(b["mark"], f'v{win}.glow({n2(b["mark"])}, 1.2, "a3"); v{win}.scaleTo(1.15, {n2(b["mark"])}, 0.5, "back.out(1.4)"); v{lose}.tint("{MUTED}", {n2(b["mark"])}, 0.4);', 1.2)
         c.anchor, c.things = (L["xs"][win], y), [(f"v{win}", L["xs"][win], y, L["size"])]
     elif t == "story":
         sz, mv = c.L["story"]["size"], sl["move"]
@@ -646,11 +709,51 @@ def _seams(c, i, seam_in, seam_out):
         c.iv.append((round(c.dur - SEAM_D, 2), c.dur, "action"))
 
 
-def _cam_pt(c):
+def _cam_pt(c, z=1.12):
     """Where the camera centres: a third of the way across to the subject, and at the height that keeps the ground line
-    where it was under a 1.12 zoom (focus() moves its point to the frame's centre; centring the prop band pushed the
+    where it was under a z zoom (focus() moves its point to the frame's centre; centring the prop band pushed the
     ground and the figure down into the captions)."""
-    return round(c.W / 2 + 0.33 * (c.anchor[0] - c.W / 2)), round(c.G - (c.G - c.H / 2) / 1.12)
+    return round(c.W / 2 + 0.33 * (c.anchor[0] - c.W / 2)), round(c.G - (c.G - c.H / 2) / z)
+
+
+def _headline_bottom(c):
+    """The headline's lower edge (sc.text is centred on y; about 0.48 em a character in snapshots, wrapped at its width),
+    or None."""
+    if not c.hd:
+        return None
+    L = c.L["headline"]
+    plain = re.sub(r"[\[\]]", "", c.s["headline"])
+    lines = max(1, math.ceil(len(plain) * 0.48 * L["size"] / L["width"]))
+    return L["y"] + lines * L["size"] * 1.08 / 2
+
+
+def _art_top(box):
+    """A prop's drawn top: props are drawn inside the middle 80% of their 100x100 cell (a 440 monitor's edge sits 53 px in)."""
+    return box[1] + 0.1 * (box[3] - box[1])
+
+
+def _zoom(c, want):
+    """The zoom (ground fixed) that keeps every prop's top under the headline: `want`, less, or None when under 1.03.
+    A zoom of z puts a point y at G - z (G - y), so the props rise by (z - 1)(G - top)."""
+    hb = _headline_bottom(c)
+    if hb is None or not c.boxes:
+        return want
+    top = min(_art_top(b) for b in c.boxes)
+    z = min(want, (c.G - hb - 24) / max(1.0, c.G - top))
+    return round(z, 3) if z >= 1.03 else None
+
+
+def _focus(c, t, want, d, ease, back=None):
+    """sc.camera.focus at the allowed zoom (and a reset `back` s later); False when no zoom fits or the camera is busy."""
+    z = _zoom(c, want)
+    if z is None:
+        return False
+    ax, ay = _cam_pt(c, z)
+    line = f'sc.camera.focus({ax}, {ay}, {z:g}, {n2(t)}, {d}, "{ease}");' + (f" sc.camera.reset({n2(t + back)}, 0.6);" if back else "")
+    if not c.camera(t, line, back + 0.6 if back else d):
+        return False
+    c.zmax = max(c.zmax, z)
+    return True
 
 
 def max_uncovered(intervals, dur):
@@ -692,7 +795,7 @@ def _fill(c, limit):
                 used.add("ul")
                 c.at(t, f'hd.circle({c.bracket}, {n2(t)}, {j(c.s["accent"])});', 0.5)
                 break
-            if kind == "camera" and c.s["template"] in CAM_TEMPLATES and c.camera(t, f'sc.camera.focus({_cam_pt(c)[0]}, {_cam_pt(c)[1]}, 1.08, {n2(t)}, 0.7, "sine.inOut"); sc.camera.reset({n2(t + 1.0)}, 0.6);', 1.6):
+            if kind == "camera" and c.s["template"] in CAM_TEMPLATES and _focus(c, t, 1.08, 0.7, "sine.inOut", back=1.0):
                 break
             if kind == "pulse" and c.things:
                 nm = c.things[k % len(c.things)][0]
@@ -718,11 +821,10 @@ def _build(s, fmt, i, n, ctx):
     if s["template"] != "versus":
         _headline(c, i)
     _figure(c, i, b)
-    ax, ay = _cam_pt(c)
     tr = 0.1 if s["template"] == "hook" else max(0.2, b["reveal"] - 0.2)
     if s["template"] == "payoff":
         tr = max(0.2, b["action"] - 0.2)
-    if s["template"] in CAM_TEMPLATES and c.camera(tr, f'sc.camera.focus({ax}, {ay}, 1.12, {n2(tr)}, 0.8, "power2.inOut");', 0.8):
+    if s["template"] in CAM_TEMPLATES and _focus(c, tr, 1.12, 0.8, "power2.inOut"):
         tz = round(max(tr + 1.6, min(tr + 2.4, c.dur - SEAM_D - 0.7)), 2)
         if not c.camera(tz, f"sc.camera.reset({n2(tz)}, 0.6);", 0.6):
             c.at(round(c.dur - SEAM_D - 0.7, 2), f"sc.camera.reset({n2(c.dur - SEAM_D - 0.7)}, 0.6);", 0.6)
@@ -752,8 +854,11 @@ def bbox_ok(c):
     W, G, L = c.W, c.G, c.L
     lo, hi = L["margin"][0] * W, L["margin"][1] * W
     fig = (c.fx - 0.2 * c.fsize, G - 1.05 * c.fsize, c.fx + 0.2 * c.fsize, G)
+    hb = _headline_bottom(c)
     for x0, y0, x1, y1 in c.boxes:
         if x0 < lo - 0.5 or x1 > hi + 0.5 or y1 > G:
+            return False
+        if hb is not None and G - c.zmax * (G - _art_top((x0, y0, x1, y1))) < hb - 0.5:   # below the headline at the deepest zoom
             return False
         if c.s["template"] != "story" and x0 < fig[2] and fig[0] < x1 and y0 < fig[3] and fig[1] < y1:
             return False

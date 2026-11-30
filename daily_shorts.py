@@ -2314,6 +2314,9 @@ class KeepAwake:
 
 
 def main(args):
+    for stream in (sys.stdout, sys.stderr):              # a cp1252 console must not crash on Kino's ✗ and hide the error line
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     with KeepAwake():
         return run_command(args)
 

@@ -194,7 +194,14 @@ def check_part(raw, part, outline, known, prev=None, hook_props=(), cold_first="
         sl = r.get("slots") if isinstance(r.get("slots"), dict) else {}
         if r.get("template") == "chart" and not sc.clip(sl.get("source"), 80):
             raise ValueError(f"scene {k + 1}'s chart has no \"source\"; made-up charts are not allowed here")
-        s = st.check_scene(r, i, n, known, uses, "16:9", hook_props=hook_props)
+        try:
+            s = st.check_scene(r, i, n, known, uses, "16:9", hook_props=hook_props)
+        except ValueError as err:                              # check_scene counts from its i, not this part's scene k
+            msg = re.sub(r"^scene \d+", f"scene {k + 1}", str(err))
+            raise ValueError(msg if msg.startswith("scene") else f"scene {k + 1}: {msg}") from None
+        fig = st.unsourced_figure(s, outline.get("claims", []))
+        if fig:
+            raise ValueError(f"scene {k + 1} shows {fig}, which no sourced claim of this film states; use a sourced figure or another template")
         if r.get("template") == "chart" and s["template"] != "chart":
             raise ValueError(f"scene {k + 1}'s chart needs 2 to 4 real numbers and a \"source\"; made-up charts are not allowed here")
         w = sc.words(s["vo"])
@@ -346,7 +353,8 @@ def special_js(c, seam_in, seam_out):
         ls, ivs = _seam_lines(kind, d, end)
         lines, iv = lines + ls, iv + ivs
     if c["kind"] == "sting":
-        lines += [f"sc.title({j(c['title'])}, {{ y: 520, size: 100 }}).in(0.15);", "sc.camera.push(0.4, 2.2, 1.04);"]
+        size = 100 if len(c["title"]) <= 28 else 84 if len(c["title"]) <= 56 else 68         # up to 100 characters, wrapped in 1600 px
+        lines += [f"sc.title({j(c['title'])}, {{ y: 520, size: {size}, width: 1600 }}).in(0.15);", "sc.camera.push(0.4, 2.2, 1.04);"]
         iv += [(0.15, 0.75, "action"), (0.4, 2.6, "action")]
     elif c["kind"] == "card":
         lines += [f"sc.title({j(c['title'])}, {{ y: 500, size: 96, kicker: {j(str(c['n']))}, sub: {j(c['sub'])} }}).in(0.1);",

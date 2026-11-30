@@ -4,7 +4,7 @@ import json
 import re
 
 from stick_templates import (MAX_GAP, _build, bbox_ok, check_scene, clip_timing, compile_film, cue_time, fig_times, headline_problem,
-                             max_uncovered, pick_music, pick_sfx, prop_matches, scene_props)
+                             max_uncovered, pick_music, pick_sfx, prop_matches, scene_props, unsourced_figure)
 
 j = json.dumps
 
@@ -63,6 +63,12 @@ def self_test():
     assert cue_time("Ads are a trap", "a", 1.0, 0.0) == round(9.0 / 18.0, 2)      # the exact word, not "Ads"
     assert prop_matches("house", "a bigger apartment") and not prop_matches("car", "a scarf") and prop_matches("coin", "two coins")
     assert headline_problem("Low power spends [higher]", "spend higher") is None
+    assert headline_problem("One [chair] taken", "the chairs are taken") is None and headline_problem("One [chair] taken", "a stool")
+    icons = check_scene(json.loads(j(EXTRA[1])), 1, 4, set(PROPS), {})
+    assert unsourced_figure(icons, []) == "7 in 10" and unsourced_figure(icons, [{"claim": "Seven in ten shoppers do it", "check": "a survey"}]) is None
+    assert unsourced_figure(icons, [{"claim": "7 in 10 shoppers", "source": "x", "illustrative": True}]) == "7 in 10"
+    number = check_scene(json.loads(j(EXTRA[0])), 1, 4, set(PROPS), {})
+    assert unsourced_figure(number, [{"claim": "They pay $20 more", "check": "x"}]) is None and unsourced_figure(number, [{"claim": "$200", "check": "x"}]) == "$20"
     scenes = checked_fixture()
     assert [s["template"] for s in scenes] == ["hook", "props", "versus", "chart", "myth", "payoff"]
     assert [p["name"] for p in scenes[0]["slots"]["props"]] == ["car", "cash"] and scenes[0]["slots"]["props"][0]["label"] == ""
@@ -86,6 +92,9 @@ def self_test():
         t = clip_timing([c], {"c1": 3.6}, 60)[0]
         b = _build(t, "9:16", 1, 4, {"side": "L" if k % 2 else "R", "seam_in": "iris", "seam_out": "ink"})
         assert max_uncovered(b.iv, t["duration"]) <= MAX_GAP["9:16"] and bbox_ok(b), (s["template"], b.iv)
+        assert '"muted"' not in "\n".join(b.decl + [x for _, _, x in b.ev]) or s["template"] != "icons"   # props and tint() take a CSS colour
+    house = _build(timed[1], "9:16", 1, 6, {"side": "R", "seam_in": "iris", "seam_out": "ink"})   # one 440 px prop under the headline
+    assert bbox_ok(house) and house.zmax < 1.12, house.zmax                                     # the zoom stops short of the headline
     bad_number = dict(EXTRA[0], slots=dict(EXTRA[0]["slots"], say="thirty dollars"), headline="Twenty dollars [more]")
     bad_number["slots"]["props"] = [{"name": "chair", "at": "chair"}]
     assert check_scene(bad_number, 1, 4, set(PROPS), {})["template"] == "props"               # unspoken number: props instead

@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import lf_screenplay as sc
 import stick_templates as st
 import stick_templates_test as stt
 import stickman_long as sl
@@ -16,7 +17,8 @@ OUTLINE = {
     "metaphor": "a ship's anchor", "engine": "anchoring", "open_type": "number",
     "titles": ["3 pricing tricks stores hide", "The 3 pricing tricks behind every sale", "Spot these 3 pricing tricks"],
     "thumbs": [{"text": "Fake price tag", "figure": "surprise", "prop": "tag"}], "description": "How anchors set prices.", "tags": ["pricing", "anchoring"],
-    "claims": [{"claim": "Arbitrary anchors shift what people will pay", "source": "Ariely, Loewenstein, Prelec 2003"}],
+    "claims": [{"claim": "Arbitrary anchors shift what people will pay", "source": "Ariely, Loewenstein, Prelec 2003"},
+               {"claim": "Shoppers paid 40% more after a higher first price (test fixture)", "source": "fixture"}],
     "cold_open": {"words": 65, "purpose": "a fake price tag"},
     "chapters": [{"id": f"ch{k + 1}", "title": t, "question": "q", "answer": "a", "tease": "And then the shelf changes.", "mechanism": "m",
                   "case": "c", "pivot": k == 3, "words": w, "diagram": "number"}
@@ -105,6 +107,17 @@ def self_test():
     rejects(bad_outline(metaphor="A Magnet"), "metaphor")
     ok = sl.check_part(json.loads(json.dumps(CHAPTER)), PART, o, PROPS)
     assert [s["template"] for s in ok] == ["props", "number", "props"]
+    no_fig = sl.check_outline(dict(OUTLINE, claims=OUTLINE["claims"][:1]), 1.0, HISTORY)
+    rejects(lambda: sl.check_part(json.loads(json.dumps(CHAPTER)), PART, no_fig, PROPS), "scene 2 shows 40%, which no sourced claim")
+    rejects(chapter_with(1, template="icons", slots={"prop": "users", "k": 7, "say": "seven in ten", "at": "paid"}),
+            "scene 2 shows nothing (icons: 'seven in ten' is not said; props: no \"props\" listed)")
+    rejects(chapter_with(1, headline="Forty percent [moore]"), "scene 2: the bracketed word")
+    try:
+        sc.parse_json('{"slots":{"a":1}},"action":{"do":"nod"}}')
+    except ValueError as err:
+        assert "invalid JSON: Extra data at char" in str(err), err
+    else:
+        raise AssertionError("parse_json took a stray brace")
     rejects(chapter_with(1, template="myth", slots={"myth": "The first price is real", "fact": "It is an anchor", "at_strike": "paid", "at_swap": "second"}),
             "diagram")
     rejects(chapter_with(1, template="chart", slots={"kind": "bar", "bars": [{"label": "A", "value": 1}, {"label": "B", "value": 2}],

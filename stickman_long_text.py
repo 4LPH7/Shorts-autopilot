@@ -82,11 +82,11 @@ Reply with ONLY this JSON:
 SLOTS = """  hook / props: {"props":[{"name","label" (up to 8 characters; digits only if said),"at"}] 1 to 3,"mark":{"kind":"x|glow|grey|shrink|grow","prop":index,"at"}}
     a prop must be named in that scene's words (its name or a plain synonym: cash for money, shop for store)
   versus: {"left":{"title","prop"},"right":{"title","prop"},"winner":"left|right","at"}  (both props said)
-  number: {"value":84,"prefix":"","suffix":"%","label","say":"eighty four percent" (exactly as spoken),"at"}
+  number: {"value":<the number said>,"prefix":"","suffix":"%","label","say":"<the number exactly as spoken>","at"}  (a figure from the claims below)
   chart: {"kind":"bar|line","bars":[{"label" (up to 8 characters),"value"}] 2 to 4,"suffix","source":"study, author, year","at"}
     only real numbers with a real source; never a made-up chart
   flow: {"nodes":[{"label" (up to 14 characters),"at"}] 2 to 4}  (one step per spoken cue word)
-  icons: {"prop","k":7,"say":"seven in ten","at"}  (k of 10 people or things)
+  icons: {"prop","k":<k>,"say":"<k> in ten, as spoken","at"}  (k of 10 people or things; a figure from the claims below)
   myth: {"myth" (up to 6 words),"fact" (up to 6 words),"at_strike","at_swap"}
   story: {"set":"room|office|city|park|stage","move":{"do":"walk|run|sneak|jump|sit|fall","to":prop said,"at"},"hold":false}"""
 
@@ -112,6 +112,7 @@ def part_prompt(outline, part, props, prev=None):
     """One call: the scenes of the cold open, one chapter, or the close."""
     o, n = outline, max(2, round(part["words"] / 24))
     prev_line = f'\n- The scene before this part used "{prev}"; do not start with it.' if prev else ""
+    sourced = [c["claim"] for c in st.sourced_claims(o.get("claims", []))] or "none"
     return f"""You write one part of a narrated stick-figure video (16:9) for a channel on the psychology of persuasion and marketing.
 Film: "{o['title']}". Promise: {o['promise']}. Central question: {o['central_question']}. Running metaphor: {o['metaphor']}.
 Chapters: {[c['title'] for c in o['chapters']]}.
@@ -124,8 +125,10 @@ Rules:
 - "template" per scene; never the same template twice in a row.{prev_line} Its "slots":
 {SLOTS}
 - Every "at" is one word from that scene's "vo", when the thing appears.
+- Statistics: say a number or share only if it is in one of these sourced claims, written the same way: {sourced}.
+  The number and icons templates must show one of those figures; with none, use other templates.
 - Props ONLY from this list: {", ".join(props)}
 - "action": {{"do": one of {list(st.GESTURES)}, "at": a word from vo}}.
 JSON rules: valid JSON only; inside strings use single quotes for quoted phrases and no line breaks.
 Reply with ONLY this JSON:
-{{"scenes":[{{"vo":"...","headline":"The $6.50 [popcorn]","accent":"a1|a2|a3","template":"props","slots":{{}},"action":{{"do":"shrug","at":"..."}}}}]}}"""
+{{"scenes":[{{"vo":"...","headline":"The cheap [popcorn]","accent":"a1|a2|a3","template":"props","slots":{{}},"action":{{"do":"shrug","at":"..."}}}}]}}"""
