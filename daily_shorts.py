@@ -1972,7 +1972,7 @@ def self_test():
                 SETTINGS.write_text(json.dumps({"short_maker": m}), encoding="utf-8")
                 assert load_settings()["short_maker"] == want, (m, want)
             SETTINGS.write_text('{"short_look": "flat"}', encoding="utf-8")
-            assert load_settings()["short_look"] == "collage"
+            assert load_settings()["short_look"] == DEFAULTS["short_look"]      # an unknown look falls back to the default
             # the old default script rules (a word count and a comment question) become the new style note; your own stay
             SETTINGS.write_text(json.dumps({"script_rules": OLD_SCRIPT_RULES}), encoding="utf-8")
             assert load_settings()["script_rules"] == DEFAULTS["script_rules"]
