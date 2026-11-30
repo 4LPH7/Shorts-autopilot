@@ -58,17 +58,10 @@ def sfx_plan(scenes):
 
 def picture_sounds(s):
     """[(scene seconds, sound)] timed like art.js times the scene's show."""
+    # No bed under "draw" (a scribble every 0.3 s for the whole reveal) or "type" (a tick per word): on a look where every
+    # scene draws itself on, that was a constant hiss under the voice, rejected as "the sound effects are noisy" (2026-11-30).
+    # Only discrete moments keep a sound: a bar landing, a few beats of a count.
     show, dur = s.get("show"), s["dur"]
-    if show == "draw":                                         # the reveal runs from 0.25 s for min(55%, 7 s)
-        end = 0.25 + min(dur * 0.55, 7)
-        return [(0.25 + 0.3 * k, "scribble") for k in range(int((end - 0.25) / 0.3) + 1)]
-    if show == "type":
-        out = []
-        for c in s.get("caps", []):
-            n = len(str(c["text"]).split())
-            step = min(0.22, c["d"] * 0.7 / max(1, n))
-            out += [(c["t"] + i * step, "tick") for i in range(n)]
-        return out
     if show == "chart":
         vals = ((s.get("data") or {}).get("values") or [])[:8]
         if len(vals) < 2:
@@ -76,7 +69,7 @@ def picture_sounds(s):
         gap = min(0.6, max(0.2, (dur - 2) / len(vals)))
         return [(0.6 + i * gap, "tick") for i in range(len(vals))]
     if show == "line":                                         # the count runs while the line draws, 0.3-3.0 s
-        return [(round(0.3 + 0.15 * k, 3), "tick") for k in range(19)]
+        return [(round(0.3 + 0.9 * k, 3), "tick") for k in range(4)]
     return []
 
 

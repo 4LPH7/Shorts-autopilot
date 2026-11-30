@@ -92,11 +92,13 @@ def run():
     import sound
     cuts, hits, extras = lf_audio.sfx_plan(short)
     total = sum(s["dur"] for s in short)
-    assert cuts == [7.0, 15.0, 22.0, 30.0] and sum(n == "scribble" for _, n, _ in extras) == 15
-    assert sum(n == "tick" for _, n, _ in extras) == 6 * 3 + 4 and extras[-1] == (31.0, "ping", 0.0)      # the payoff chimes
+    # no beds: no scribble under a drawing, no tick per word (a constant hiss, rejected as noisy); a tick per chart bar stays
+    assert cuts == [7.0, 15.0, 22.0, 30.0] and not any(n == "scribble" for _, n, _ in extras)
+    assert sum(n == "tick" for _, n, _ in extras) == 4 and extras[-1] == (31.0, "ping", 0.0)      # the payoff chimes
     for seed in range(4):
         events = sound.plan_sfx(total, cuts, hits, "subtle", seed, extras)
-        assert len(events) / total >= 0.6 and any(n.startswith("whoosh") for _, n, _ in events), (seed, events)
+        # sparse: a whoosh into the seams and a sound on real moments, never a bed under the voice (rejected as noisy)
+        assert len(events) / total <= 0.4 and any(n.startswith("whoosh") for _, n, _ in events), (seed, events)
     assert lf_audio.pivot_time(short) == 7.3 and lf_audio.pivot_time(short[2:]) is None
     assert lf_audio.pivot_time([{k: v for k, v in s.items() if k != "show"} for s in short]) is None     # a cast film keeps its music
     import tempfile
