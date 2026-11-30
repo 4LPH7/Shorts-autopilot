@@ -14,9 +14,56 @@
   // The two looks: "flat" (white type on the drawing's own colours) and "collage" (S.look: ink on aged paper, one red, a
   // serif for words and a typewriter for labels, like a paper-cut documentary).
   const RED = g.Tokens.SIGNAL_RED, INK = g.Tokens.COLLAGE_INK;
+  const CG = g.Tokens.COSMIC_GOLD;
   const pal = (S) => S.look === 'collage'
     ? { f: SERIF, ink: INK, sub: '#5b5140', bar: '#2a2824', hot: RED, axis: '#5b5140', shadow: '', mark: `background:linear-gradient(${g.Tokens.HILITE},${g.Tokens.HILITE}) no-repeat 0 68%/100% 56%;padding:0 .14em;` }
-    : { f: F, ink: '#fff', sub: '#c9d4f5', bar: '#7fb2ff', hot: GOLD, axis: '#aab4d4', shadow: 'text-shadow:0 6px 28px rgba(0,0,0,.45);', mark: `color:${GOLD};` };
+    : S.look === 'cosmic'
+      ? { f: F, ink: '#f7f3e8', sub: '#bdb6a2', bar: '#8a8270', hot: CG, axis: '#6f6a5c', shadow: `text-shadow:0 0 22px rgba(242,193,78,.25),0 4px 18px rgba(0,0,0,.6);`, mark: `color:${CG};font-style:italic;` }
+      : { f: F, ink: '#fff', sub: '#c9d4f5', bar: '#7fb2ff', hot: GOLD, axis: '#aab4d4', shadow: 'text-shadow:0 6px 28px rgba(0,0,0,.45);', mark: `color:${GOLD};` };
+  // cosmic: a deep-space backdrop under every scene. Stars come from a seeded generator (the same every render) and only
+  // move on tl tweens, so every seeked frame is exact.
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  function space(tl, host, S, W, H) {
+    const r = rng(7919 * ((S.n || 0) + 1)), far = [], near = [];
+    for (let i = 0; i < 150; i++) far.push(`<circle cx="${(r() * W).toFixed(1)}" cy="${(r() * H * 1.1).toFixed(1)}" r="${(0.6 + r() * 1.5).toFixed(2)}" fill="#fff" opacity="${(0.25 + r() * 0.6).toFixed(2)}"/>`);
+    for (let i = 0; i < 26; i++) near.push(`<circle class="tw" cx="${(r() * W).toFixed(1)}" cy="${(r() * H * 1.1).toFixed(1)}" r="${(2 + r() * 4).toFixed(1)}" fill="${i % 3 ? '#fff' : CG}" opacity="${(0.12 + r() * 0.25).toFixed(2)}" filter="url(#sp${S.n || 0}b)"/>`);
+    host.insertAdjacentHTML('afterbegin', `<div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,#1a1812 0%,#07070a 62%,#030304 100%)"></div>` +
+      `<svg class="sky" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">` +
+      `<defs><filter id="sp${S.n || 0}b" x="-2" y="-2" width="5" height="5"><feGaussianBlur stdDeviation="3"/></filter></defs>` +
+      `<g class="far">${far.join('')}</g><g class="near">${near.join('')}</g></svg>`);
+    const sky = host.querySelector('.sky');
+    tl.fromTo(sky.querySelector('.far'), { y: 0 }, { y: -H * 0.035, duration: S.dur, ease: 'none' }, 0);       // slow parallax drift
+    tl.fromTo(sky.querySelector('.near'), { y: 0 }, { y: -H * 0.09, duration: S.dur, ease: 'none' }, 0);
+    sky.querySelectorAll('.tw').forEach((n, i) => tl.fromTo(n, { opacity: 0.08 }, { opacity: 0.45, duration: 1.1 + (i % 5) * 0.35, ease: 'sine.inOut', yoyo: true, repeat: Math.ceil(S.dur / 1.1) }, (i % 7) * 0.2));
+  }
+  // cosmic: the line-art icon glows and floats; the scene's title sits under it in bold, its last word in gold italic
+  function glow(tl, host, svg, S, W, H) {
+    const tall = H > W;
+    svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
+    tl.fromTo(svg, { scale: 0.94, opacity: 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
+    tl.to(svg, { y: -H * 0.012, duration: Math.max(1, S.dur), ease: 'sine.inOut' }, 0.7);
+    if (!S.label) return;
+    const P = pal(S), words = S.label.split(/\s+/), fs = Math.round(W * (tall ? 0.072 : 0.04));
+    const d = document.createElement('div');
+    d.style.cssText = `position:absolute;left:${W * 0.08}px;width:${W * 0.84}px;top:${H * (tall ? 0.6 : 0.78)}px;text-align:center;${P.f}font-weight:900;font-size:${fs}px;line-height:1.08;letter-spacing:.01em;color:${P.ink};${P.shadow}`;
+    d.innerHTML = words.map((w, i) => `<span style="display:inline-block;margin:0 .14em;${i === words.length - 1 && words.length > 1 ? P.mark : ''}">${esc(w)}</span>`).join('');
+    host.appendChild(d);
+    [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: fs * 0.4 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, 0.35 + i * 0.09));
+  }
+  // cosmic finale: a gold particle galaxy that turns and swells under the last lines (S.finale)
+  function swirl(tl, host, S, W, H) {
+    const r = rng(104729), cx = W / 2, cy = H * 0.46, R = Math.min(W, H) * 0.62, dots = [];
+    for (let i = 0; i < 520; i++) {
+      const arm = i % 4, k = r(), a = arm * Math.PI / 2 + k * 5.2 + (r() - 0.5) * 0.5, rad = R * (0.04 + k * k * 0.96) * (0.85 + r() * 0.3);
+      dots.push(`<circle cx="${(cx + Math.cos(a) * rad).toFixed(1)}" cy="${(cy + Math.sin(a) * rad * 0.92).toFixed(1)}" r="${(0.8 + r() * 2.6 * (1 - k * 0.6)).toFixed(2)}" fill="${r() < 0.75 ? CG : '#fff4d6'}" opacity="${(0.35 + r() * 0.6).toFixed(2)}"/>`);
+    }
+    host.insertAdjacentHTML('beforeend', `<svg class="gal" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0;filter:drop-shadow(0 0 8px rgba(242,193,78,.6))">` +
+      `<radialGradient id="core${S.n || 0}"><stop offset="0" stop-color="#fff6dc" stop-opacity="1"/><stop offset=".25" stop-color="${CG}" stop-opacity=".55"/><stop offset="1" stop-color="${CG}" stop-opacity="0"/></radialGradient>` +
+      `<circle class="core" cx="${cx}" cy="${cy}" r="${R * 0.32}" fill="url(#core${S.n || 0})"/><g class="arms">${dots.join('')}</g></svg>`);
+    const gal = host.lastElementChild;
+    tl.fromTo(gal.querySelector('.arms'), { rotation: 0, scale: 0.55, opacity: 0, svgOrigin: `${cx} ${cy}` }, { rotation: 95, scale: 1.12, opacity: 1, svgOrigin: `${cx} ${cy}`, duration: S.dur, ease: 'power1.out' }, 0);
+    tl.fromTo(gal.querySelector('.core'), { scale: 0.4, opacity: 0.2, svgOrigin: `${cx} ${cy}` }, { scale: 1.25, opacity: 1, svgOrigin: `${cx} ${cy}`, duration: S.dur, ease: 'sine.inOut' }, 0);
+  }
   const PAPER = '<div style="position:absolute;inset:0;background:#e2d6b8 url(assets/paper.jpg) center/cover"></div>';
   const torn = (n, edge) => {                              // a clip-path with one torn edge ('r' right, 'b' bottom), the same every render
     const pts = [];
@@ -154,13 +201,17 @@
   function mount(tl, host, S) {
     const [W, H] = S.world || [1920, 1080];
     const C = S.look === 'collage', words = S.show === 'type' || S.show === 'chart' || S.show === 'line';
-    host.innerHTML = (C ? PAPER : '') + (C && words ? '' : S.art || '');     // on paper, words and bars need no backdrop of their own
+    const K = S.look === 'cosmic';
+    host.innerHTML = (C ? PAPER : '') + ((C || K) && words ? '' : S.art || '');     // on paper or in space, words and bars need no backdrop of their own
+    if (K) space(tl, host, S, W, H);
+    if (K && S.finale) swirl(tl, host, S, W, H);
     if (S.show === 'type') return type(tl, host, S, W, H);
     if (S.show === 'chart') return chart(tl, host, S, W, H);
     if (S.show === 'line') return line(tl, host, S, W, H);
-    const svg = host.querySelector('svg');
+    const svg = [...host.querySelectorAll(':scope > svg')].find((n) => !n.classList.contains('sky') && !n.classList.contains('gal'));
     if (!svg) return;
     if (C) frame(tl, host, svg, S, W, H);
+    if (K) glow(tl, host, svg, S, W, H);
     if (S.show === 'draw') draw(tl, svg, S, W);
     let i = 0;
     for (const [cls, mv] of Object.entries(MOVES)) {

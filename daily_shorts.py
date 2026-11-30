@@ -980,13 +980,14 @@ def ask_omniroute(llm, prompt):
             "messages": [{"role": "user", "content": prompt}]}
     req = urllib.request.Request(app.get("omniroute_url") or OMNIROUTE_URL, json.dumps(body).encode(),
                                  {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
-    try:
-        with urllib.request.urlopen(req, timeout=600) as r:
-            text = json.loads(r.read())["choices"][0]["message"]["content"]
-        return llm._normalize_text_response(text, "omniroute")      # drops <think> blocks some free models send
-    except (OSError, ValueError, LookupError, TypeError) as e:
-        print(f"OmniRoute didn't answer either: {e}")
-        return None
+    for attempt in (1, 2):                        # a free provider can stall; the router picks another on the second try
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                text = json.loads(r.read())["choices"][0]["message"]["content"]
+            return llm._normalize_text_response(text, "omniroute")      # drops <think> blocks some free models send
+        except (OSError, ValueError, LookupError, TypeError) as e:
+            print(f"OmniRoute didn't answer either (try {attempt}): {e}")
+    return None
 
 
 def pick_topic(llm, s, lessons=None):

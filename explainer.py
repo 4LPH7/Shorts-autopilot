@@ -502,7 +502,14 @@ def limits(fmt, seconds):
     return {"min": round(seconds * 0.75), "max": round(seconds * 1.3)}
 
 
-LOOKS = ("collage", "flat")                                  # collage: a paper-cut documentary (the default); flat: colour vector art
+LOOKS = ("collage", "flat", "cosmic")    # collage: a paper-cut documentary (the default); flat: colour vector art; cosmic: glowing gold line art in space
+# What the illustrator is told on a cosmic film: a glowing line-art diagram floating in deep space, drawn on as it is spoken.
+COSMIC_STYLE = ("a glowing line-art icon diagram floating in deep space: NO background (no rect or fill behind it; the frame "
+                "behind is a starfield), thin rounded strokes (stroke-width 3 to 7, fill none) in warm white #f7f3e8 and gold "
+                "#f2c14e, small solid dots at line ends and nodes, symbols like clocks, loops, arrows, orbits, branching trees, "
+                "nodes and gauges; one clear centred icon in the upper half of the frame (above 55% of its height, leave the "
+                "lower half empty for the title), at most ONE tiny accent in red #e0475b; elegant, minimal, like a premium "
+                "science-documentary motion graphic")
 # What the illustrator is told on a collage film, whatever style the script writer chose: every drawing is a photograph.
 COLLAGE_STYLE = ("an old black-and-white press photograph redrawn as flat vector art: monochrome only, built from four flat greys "
                  "(#141414, #4a4a4a, #8c8c8c, #cfcfcf) on a pale warm-grey backdrop (#d8d2c2), strong light and shadow shapes like a "
@@ -540,8 +547,8 @@ def write(film, ask_llm):
             sp = retrying(ask_llm, script_prompt(topic, m["target_seconds"], m["format"], e.drawn_lessons()),
                           lambda raw: check_script(raw, m["target_seconds"], m["format"]), "script", film.say, film.dir)
         sp.update(topic=topic, minutes=m["minutes"], format=m["format"], kind="explainer", look=m.get("look", "flat"))
-        if sp["look"] == "collage":
-            sp["style"] = COLLAGE_STYLE
+        if sp["look"] in ("collage", "cosmic"):
+            sp["style"] = COSMIC_STYLE if sp["look"] == "cosmic" else COLLAGE_STYLE
         sc.save(sp, film.screenplay)
     sp = sc.load(film.screenplay)
     plain = draw_art(sp, ask_llm, film.dir / "art", WORLD[m["format"]], film.say)
@@ -555,17 +562,22 @@ def write(film, ask_llm):
 def attach_art(scenes, folder, world, sp=None):
     """Each planned scene gets how it is shown (sp's "show"), its drawing, where the camera pushes in, and the canvas size.
     A scene whose drawing could not be made shows its words instead ("type"): never an empty gradient."""
-    src = {s["id"]: s for s in (sp or {}).get("scenes", [])}
-    for S in scenes:
+    src, look = {s["id"]: s for s in (sp or {}).get("scenes", [])}, (sp or {}).get("look", "flat")
+    for i, S in enumerate(scenes):
         s, path = src.get(S["id"], {}), Path(folder) / f"{S['id']}.svg"
         show = s.get("show", "art")
         if show in ("art", "draw") and not path.exists():
             show = "type"
+        if look == "cosmic":
+            show = "draw" if show == "art" else show           # every line-art icon draws itself on, as it is spoken
+            S.update(n=i, finale=i == len(scenes) - 1)          # the last scene ends on the gold particle swirl
+            S["cover_in"] = S["cover_in"] if i == 0 else "fade"  # dips through black, never a hard cut or a slide
+            S["cover_out"] = S["cover_out"] if i == len(scenes) - 1 else "fade"
         svg = path.read_text(encoding="utf-8") if show in ("art", "draw") else plain_art(world)
         if show in ("type", "chart", "line"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
             S["events"] = [e for e in S["events"] if e["do"] not in ("card", "shot")]
         S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show in ("chart", "line") else {}),
-                 look=(sp or {}).get("look", "flat"), label=sc.clip(s.get("title"), 26).upper())
+                 look=look, label=sc.clip(s.get("title"), 26).upper())
     return scenes
 
 
@@ -767,6 +779,14 @@ def self_test():
     got4 = attach_art(lf_plan.plan(sp4, tm, tall=True), Path("no-such-folder"), WORLD["short"], sp4)
     assert [S["show"] for S in got4] == ["type", "type", "chart", "type"] and got4[2]["data"]["labels"] == ["a", "b", "c"] and "data" not in got4[0]
     assert not any(e["do"] in ("card", "shot") for S in got4 for e in S["events"])
+    with tempfile.TemporaryDirectory() as tmp:          # cosmic: drawings draw themselves on, scenes dip through black, the last one swirls
+        for s in sp4["scenes"]:
+            (Path(tmp) / f"{s['id']}.svg").write_text(plain_art(WORLD["short"]), encoding="utf-8")
+        cos = attach_art(lf_plan.plan(sp4, tm, tall=True), Path(tmp), WORLD["short"], {**sp4, "look": "cosmic"})
+        assert all(S["look"] == "cosmic" and S["n"] == i for i, S in enumerate(cos)) and [S["finale"] for S in cos] == [False, False, False, True]
+        assert all(S["cover_out"] == "fade" for S in cos[:-1]) and all(S["cover_in"] == "fade" for S in cos[1:])
+        assert cos[0]["show"] == "draw" and cos[2]["show"] == "chart" and cos[3]["show"] == "type"
+    assert "cosmic" in LOOKS and "NO background" in COSMIC_STYLE
     # the "line" show: a valid graph is kept with its count settings; one number is no line (the drawing instead)
     lined = dict(raw, scenes=[dict(raw["scenes"][0], show="line", data={"title": "Sales", "values": [1, 3, 9], "suffix": "%", "decimals": 5}),
                               dict(raw["scenes"][1], show="line", data={"values": [5]})] + raw["scenes"][2:])
