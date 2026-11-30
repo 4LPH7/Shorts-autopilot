@@ -59,8 +59,8 @@ VOICE_CHOICES = {"edge": ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilin
                             "bf_emma", "bm_george"], "mpt": [],
                  "gemini": [f"{v}" for v in genmedia.GEMINI_VOICES], "elevenlabs": list(genmedia.ELEVEN_VOICES),
                  "minimax": list(genmedia.MINIMAX_VOICES)}
-MAKER_LABELS = {"explainer": "Animated explainer Shorts", "story": "Animated story Shorts", "footage": "Footage Shorts (stock clips)",
-                "alternate": "Alternate story and footage"}
+MAKER_LABELS = {"ai": "AI Short (Claude writes and draws it)", "stock": "Stock footage Short (clips)"}
+SHORT_LOOK_LABELS = {"collage": "Paper collage", "cosmic": "Cosmic gold line art"}
 UPLOAD_STEPS = (
     ("Open YouTube and copy the title",
      "Opens YouTube's upload page, shows the video file in Explorer and copies the title. "
@@ -1456,7 +1456,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
                                                "music_volume", "clean_after_days", "privacy", "voice_rate",
                                                "music_mode", "music_track", "quota_reset_day", "meter_used", "upload_mode",
                                                "motion_level", "look", "accent_color", "voice_engine", "sfx_level",
-                                               "voice_style", "short_maker")}
+                                               "voice_style", "short_maker", "short_look")}
         self.master_var = tk.BooleanVar(value=True)
         scroll = self.settings_scroll = ctk.CTkScrollableFrame(p, fg_color="transparent", scrollbar_button_color=C["border"])
         scroll.pack(fill="both", expand=True)
@@ -1543,8 +1543,9 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
               "Type the number from Upload-Post's meter. The app uses the higher of this and its own count.")
         field(f, 7, "Upload mode", option(f, self.sv["upload_mode"], list(UPLOAD_LABELS.values()), 260),
               "Automatic switches to manual by itself when the free uploads run out.")
-        field(f, 8, "Scheduled Shorts", option(f, self.sv["short_maker"], list(MAKER_LABELS.values()), 260),
-              "What a scheduled run renders. Story Shorts need the LLM; if it fails, the run logs it and tries next time.")
+        field(f, 8, "Short maker", option(f, self.sv["short_maker"], list(MAKER_LABELS.values()), 260),
+              "Scheduled runs and Render one video make this. If the AI Short fails, a stock Short is made instead.")
+        field(f, 9, "AI look", option(f, self.sv["short_look"], list(SHORT_LOOK_LABELS.values()), 260))
 
         box, inner, _ = self.section(scroll, "Schedule")
         box.grid(row=2, column=0, columnspan=2, sticky="nsew")
@@ -1585,7 +1586,8 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.sv["motion_level"].set(MOTION_LABELS[s["motion_level"]])
         self.sv["look"].set(LOOK_LABELS[s["look"]])
         self.sv["accent_color"].set(s["accent_color"])
-        self.sv["short_maker"].set(MAKER_LABELS.get(s["short_maker"], MAKER_LABELS["footage"]))
+        self.sv["short_maker"].set(MAKER_LABELS[s["short_maker"]])        # load_settings keeps both valid
+        self.sv["short_look"].set(SHORT_LOOK_LABELS[s["short_look"]])
         self.sv["voice_style"].set(s["voice_style"])
         self.sv["meter_used"].set(str(s["meter_used"]))
         set_text(self.rules_text, s["script_rules"])
@@ -1611,7 +1613,8 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         new["look"] = {v: k for k, v in LOOK_LABELS.items()}.get(self.sv["look"].get(), "clean")
         new["accent_color"] = self.sv["accent_color"].get().strip()
         new["voice_style"] = self.sv["voice_style"].get().strip()
-        new["short_maker"] = {v: k for k, v in MAKER_LABELS.items()}.get(self.sv["short_maker"].get(), "footage")
+        new["short_maker"] = {v: k for k, v in MAKER_LABELS.items()}.get(self.sv["short_maker"].get(), "ai")
+        new["short_look"] = {v: k for k, v in SHORT_LOOK_LABELS.items()}.get(self.sv["short_look"].get(), "collage")
         new["voice_model"] = old["voice_model"]     # settings.json only
         new["meter_used"] = self.sv["meter_used"].get().strip()
         new["meter_date"] = old["meter_date"]

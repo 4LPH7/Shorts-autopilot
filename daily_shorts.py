@@ -87,7 +87,8 @@ DEFAULTS = {
     "voice_style": ("Read like a gripping documentary narrator: low, intimate and deliberate, with quiet tension; "
                     "clear consonants, no rush."),  # how a Gemini voice delivers the script (plain words)
     "voice_model": "",                  # a premium engine's model name; blank = its default (Gemini: gemini-2.5-flash-preview-tts)
-    "short_maker": "explainer",         # what a scheduled run renders: explainer (drawn, no stock), story, footage (stock clips), or alternate
+    "short_maker": "ai",                # what scheduled runs and Render one video make: ai (Claude writes and draws it) or stock (clips)
+    "short_look": "collage",            # the ai Short's look: collage or cosmic
     "lf_voice_rate": 1.1,               # long films: voice speed (1.0 was judged slow)
     "lf_music_gain": 0.32,              # long films: how loud the music bed sits under the voice
 }
@@ -114,7 +115,9 @@ VOICE_ENGINES = ("edge", "kokoro", "mpt", "gemini", "elevenlabs", "minimax")
 SFX_LEVELS = ("off", "subtle", "full")
 MOTION_LEVELS = ("off", "subtle", "dynamic")
 LOOKS = ("clean", "cinematic", "warm")
-SHORT_MAKERS = ("footage", "story", "explainer", "alternate")
+SHORT_MAKERS = ("stock", "ai")
+SHORT_LOOKS = ("collage", "cosmic")
+OLD_MAKERS = {"footage": "stock", "explainer": "ai", "story": "ai", "alternate": "ai"}   # values saved before the switch
 # Quota cycle, copied from the settings by load_settings(). Tests set it explicitly.
 QUOTA = {"reset_day": 1, "meter_used": 0, "meter_date": None}
 
@@ -171,6 +174,11 @@ def load_settings():
     if SETTINGS.exists():
         saved = json.loads(SETTINGS.read_text(encoding="utf-8"))
         s.update({k: v for k, v in saved.items() if k in DEFAULTS})
+    s["short_maker"] = OLD_MAKERS.get(s["short_maker"], s["short_maker"])
+    if s["short_maker"] not in SHORT_MAKERS:
+        s["short_maker"] = DEFAULTS["short_maker"]
+    if s["short_look"] not in SHORT_LOOKS:
+        s["short_look"] = DEFAULTS["short_look"]
     QUOTA.update(reset_day=int(s["quota_reset_day"]), meter_used=int(s["meter_used"] or 0),
                  meter_date=s["meter_date"] or None)
     return s
@@ -213,6 +221,8 @@ def save_settings(s):
     clean["voice_model"] = str(clean["voice_model"] or "").strip()
     if clean["short_maker"] not in SHORT_MAKERS:
         raise ValueError(f"the Short maker must be one of {SHORT_MAKERS}")
+    if clean["short_look"] not in SHORT_LOOKS:
+        raise ValueError(f"the AI Short's look must be one of {SHORT_LOOKS}")
     accent = str(clean["accent_color"])
     if not (len(accent) == 7 and accent[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in accent[1:])):
         raise ValueError("the highlight colour must look like #FFD60A")
@@ -651,23 +661,6 @@ def recent_tracks(n=2):
             meta = load_meta(folder, stem)
             rows.append((meta.get("rendered", ""), meta.get("music", "")))
     return [m for _, m in sorted(rows, reverse=True)[:n] if m and m != "none"]
-
-
-def short_kind(meta):
-    """"story" for an animated story Short (story_short.py), "footage" for everything else."""
-    return "story" if (meta.get("visuals") or {}).get("mode") == "animated story" else "footage"
-
-
-def last_short_kind():
-    """The kind of the newest Short in review/approved/posted, or None when there are none."""
-    rows = [(m.get("rendered", ""), short_kind(m)) for folder in (REVIEW, APPROVED, POSTED)
-            for m in (load_meta(folder, stem) for stem in stems(folder))]
-    return max(rows)[1] if rows else None
-
-
-def choose_maker(setting, last):
-    """Which Short a render makes. The setting and `last` are kept for callers but no longer change the answer."""
-    return "explainer"          # every Short is the drawn collage (Vox-style) explainer; footage is only run()'s fallback
 
 
 def choose_track(settings, entries, ask_llm=None, topic="", script="", recent=()):
@@ -1533,7 +1526,7 @@ def run(mode):
     due, why = upload_due(now, load_ledger(), int(s["monthly_uploads"]), times)
     waiting = len(stems(REVIEW)) + len(stems(APPROVED))
     print(f"Upload due: {due} ({why}) | review: {len(stems(REVIEW))}, approved: {len(stems(APPROVED))}")
-    maker = choose_maker(s["short_maker"], last_short_kind())
+    maker = s["short_maker"]
     if mode == "dry":
         print(f"Would render: {waiting < int(s['buffer'])} (maker: {maker}, setting: {s['short_maker']})")
         return 0
@@ -1554,24 +1547,24 @@ def run(mode):
     if mode == "render" or waiting < int(s["buffer"]):
         record["maker"] = maker
         try:
-            if maker == "explainer":                    # drawn by the kit, no stock; a footage Short only if it cannot be made
-                import explainer
-                job = WORK / "explainer_job.json"
-                job.parent.mkdir(exist_ok=True)
-                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40}), encoding="utf-8")   # 15-45 s holds the most viewers to the end
-                before = set(stems(REVIEW))
-                if explainer.main([str(job)]) == 0:
-                    record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
-                else:
-                    record["errors"].append("the explainer Short stopped; a footage Short was made instead")
-                    record["maker"] = "footage"
+            if maker == "ai":                           # Claude writes and draws it; a stock Short if it cannot be made
+                ok = False
+                try:
+                    import explainer
+                    job = WORK / "explainer_job.json"
+                    job.parent.mkdir(exist_ok=True)
+                    job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
+                                               "look": s["short_look"]}), encoding="utf-8")
+                    before = set(stems(REVIEW))
+                    ok = explainer.main([str(job)]) == 0
+                    if ok:
+                        record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
+                except Exception as err:
+                    print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
+                if not ok:
+                    record["errors"].append("the AI Short stopped; a stock Short was made instead")
+                    record["maker"] = "stock"
                     record["rendered"] = render_one(M, s).name
-            elif maker == "story":
-                import story_short
-                before = set(stems(REVIEW))
-                if story_short.main([]) != 0:
-                    raise RuntimeError("the story Short stopped (see the lines above)")
-                record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
             else:
                 record["rendered"] = render_one(M, s).name
         except Exception as e:
@@ -1652,11 +1645,7 @@ def self_test():
     reply = 'Sure!\n```json\n["Why rich people rent", "The latte myth", "why RICH people rent"]\n```'
     assert parse_topics(reply, [], 5) == ["Why rich people rent", "The latte myth"]
     assert parse_topics(reply, ["the latte myth"], 5) == ["Why rich people rent"]
-    story_meta = {"visuals": {"mode": "animated story", "style": "cartoon"}}
-    assert short_kind(story_meta) == "story" and short_kind({"visuals": {"mode": "stock"}}) == "footage"
-    assert short_kind({}) == "footage"                                   # clipper Shorts and old metas have no mode
-    assert {choose_maker(m, "story") for m in SHORT_MAKERS + ("bogus",)} == {"explainer"}
-    assert DEFAULTS["short_maker"] == "explainer" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
+    assert DEFAULTS["short_maker"] == "ai" and DEFAULTS["short_look"] == "collage" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
     import lf_voice
     assert not any("Multilingual" in v[0] for v in lf_voice.VOICE_MAP.values())          # those stall on the free Edge service
     src = "# c\nCalm.mp3 | YouTube Audio Library | calm, soft\nloose.mp3\nnotes.txt | x\ngone.mp3 | YTAL"
@@ -1906,13 +1895,20 @@ def self_test():
             assert "visual_mode" not in s2 and s2["buffer"] == 4
             save_settings(s2)
             assert "lf_backgrounds" not in json.loads(SETTINGS.read_text(encoding="utf-8"))
+            # Short makers saved before the stock | ai switch load as the new values; unknown ones as the default
+            for m, want in (("explainer", "ai"), ("story", "ai"), ("alternate", "ai"), ("footage", "stock"), ("bogus", "ai")):
+                SETTINGS.write_text(json.dumps({"short_maker": m}), encoding="utf-8")
+                assert load_settings()["short_maker"] == want, (m, want)
+            SETTINGS.write_text('{"short_look": "flat"}', encoding="utf-8")
+            assert load_settings()["short_look"] == "collage"
             try:
                 save_settings({**DEFAULTS, "run_times": ["99:00"]})
                 raise AssertionError("bad time saved")
             except ValueError:
                 pass
             for key, bad in (("motion_level", "wild"), ("look", "neon"), ("accent_color", "red"), ("accent_color", "#12345"),
-                             ("voice_engine", "robot"), ("sfx_level", "loud")):
+                             ("voice_engine", "robot"), ("sfx_level", "loud"), ("short_maker", "explainer"),
+                             ("short_look", "flat")):
                 try:
                     save_settings({**DEFAULTS, key: bad})
                     raise AssertionError(f"{key}={bad} saved")
@@ -2014,15 +2010,6 @@ def self_test():
             (REVIEW / "r2.mp4").write_bytes(b"x")
             (REVIEW / "r2.json").write_text('{"music": "y.mp3", "rendered": "2026-10-02T10:00:00"}', encoding="utf-8")
             assert recent_tracks(2) == ["y.mp3", "x.mp3"] and recent_tracks(1) == ["y.mp3"]
-            # the Short maker: a setting, or alternate between story and footage by the newest Short's kind
-            assert last_short_kind() == "footage"
-            POSTED.mkdir(exist_ok=True)
-            (POSTED / "s1.mp4").write_bytes(b"x")
-            (POSTED / "s1.json").write_text('{"visuals": {"mode": "animated story"}, "rendered": "2026-10-03T10:00:00"}',
-                                            encoding="utf-8")
-            assert last_short_kind() == "story"
-            for p in (POSTED / "s1.mp4", POSTED / "s1.json"):
-                p.unlink()
 
             # lock is exclusive while held, free afterwards
             with RunLock():

@@ -110,7 +110,8 @@ class ExplainerPage:
             if kind == "short":
                 G.eng.WORK.mkdir(exist_ok=True)
                 path = G.eng.WORK / "explainer_job.json"
-                path.write_text(json.dumps({"topic": text, "niche": niche, "format": "short", "seconds": seconds}, indent=1), encoding="utf-8")
+                path.write_text(json.dumps({"topic": text, "niche": niche, "format": "short", "seconds": seconds,
+                                             "look": G.eng.load_settings()["short_look"]}, indent=1), encoding="utf-8")
                 self.start_run(["--explainer", str(path)], "Explainer Short")
                 return
             if self.lf_running() or lf.busy():
