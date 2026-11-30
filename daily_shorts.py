@@ -106,7 +106,7 @@ DEFAULTS = {
                     "clear consonants, no rush."),  # how a Gemini voice delivers the script (plain words)
     "voice_model": "",                  # a premium engine's model name; blank = its default (Gemini: gemini-2.5-flash-preview-tts)
     "short_maker": "ai",                # what scheduled runs and Render one video make: ai (Claude writes and draws it) or stock (clips)
-    "short_look": "collage",            # the ai Short's look: collage or cosmic
+    "short_look": "cosmic",             # the ai Short's look: cosmic (gold line art in space, the default) or collage
     "lf_voice_rate": 1.1,               # long films: voice speed (1.0 was judged slow)
     "lf_music_gain": 0.32,              # long films: how loud the music bed sits under the voice
 }
@@ -1702,7 +1702,7 @@ def self_test():
     reply = 'Sure!\n```json\n["Why rich people rent", "The latte myth", "why RICH people rent"]\n```'
     assert parse_topics(reply, [], 5) == ["Why rich people rent", "The latte myth"]
     assert parse_topics(reply, ["the latte myth"], 5) == ["Why rich people rent"]
-    assert DEFAULTS["short_maker"] == "ai" and DEFAULTS["short_look"] == "collage" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
+    assert DEFAULTS["short_maker"] == "ai" and DEFAULTS["short_look"] == "cosmic" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
     # the stock script: the playbook rules lead the prompt and survive the length cut; the reply is checked against them
     p = stock_script_prompt(DEFAULTS, "")
     assert p.startswith(STOCK_RULES[:60]) and len(p) <= 1900 and "lust" not in p and "18 words" in p
