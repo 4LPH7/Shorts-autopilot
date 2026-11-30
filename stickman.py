@@ -211,7 +211,10 @@ def used():
 
 
 def last_music():
+    """The music of the newest finished stickman Short (failed attempts and scratch folders have no `done`)."""
     for p in sorted(films().glob("*/plan.json"), reverse=True):
+        if not (p.parent / "done").exists():
+            continue
         try:
             return json.loads(p.read_text(encoding="utf-8")).get("music")
         except (OSError, ValueError):
