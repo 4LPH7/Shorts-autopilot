@@ -28,6 +28,9 @@ MUSIC = ("suspense", "calm-piano", "lofi", "uplifting", "playful", "corporate", 
 SFX = ("pop", "whoosh", "ding", "coin", "cash", "success", "stamp", "impact", "sparkle")
 ACCENTS = ("a1", "a2", "a3")
 BIG = 440                                        # figure size in a 1080x1920 frame
+# A free model narrates its own outline ("The hidden mechanism is..."): heard on the first automatic stickman Short.
+STRUCTURE = re.compile(r"(?i)\b(the hook|hidden mechanism|the mechanism|the twist|the payoff|the reveal|in this video|in this short)\b")
+PROP_SIZE = {1: [360], 2: [290, 330], 3: [230, 260, 300]}       # bigger with fewer props; they read on a phone
 
 
 def env():
@@ -69,7 +72,11 @@ Topic: {topic}
 Rules:
 - 4 to 6 scenes. Shape: hook, what people assume, the hidden mechanism, the proof (a real number or study), a payoff whose last sentence loops back to the hook.
 - The first sentence is the hook: 10 words or fewer, a plain surprising statement, no question, never Did you know, Imagine or Today. No sentence over 18 words. No call to action, no subscribe or comment request.
+- Never say the structure out loud: no 'hook', 'hidden mechanism', 'the twist', 'payoff', 'in this video' in "vo"; just tell it.
 - Facts: only what you are confident is true. Illustrative numbers must be called illustrative in "note".
+- The proof scene uses a "chart" whenever the script states real numbers (two or more).
+- Headlines name the concrete thing or the number ('84% chose the bundle', 'The $6.50 decoy'), never an abstraction ('Peace costs sleep').
+- Props must picture exactly what that scene says (a popcorn for popcorn, coins for money); fewer props are better than loose ones.
 - Per scene: "vo" (what is said), "headline" (2 to 6 words on screen, put the key word in [brackets]), "accent" (a1 red problem, a2 blue answer, a3 gold reward),
   up to 3 "props" from THIS LIST ONLY: {", ".join(props)}; each prop {{"name","label" (optional, up to 8 characters, like "$3"),"at" (a word from vo when it appears)}};
   "action": {{"do": one of {list(GESTURES)}, "at": a word from vo}};
@@ -127,6 +134,9 @@ def check_plan(raw, seconds, props):
     problem = sc.narration_problem(text)
     if problem:
         raise ValueError(problem)
+    named = STRUCTURE.search(text)
+    if named:
+        raise ValueError(f"the narration names its own structure ('{named.group(0)}'); just tell the story")
     return {"title": sc.clip(raw.get("title"), 70) or "Untitled", "description": sc.clip(raw.get("description"), 400),
             "tags": [t for t in (raw.get("tags") or []) if isinstance(t, str) and t.startswith("#")][:3] or ["#Shorts"],
             "music": raw.get("music") if raw.get("music") in MUSIC else "suspense", "note": sc.clip(raw.get("note"), 40), "scenes": scenes}
@@ -185,9 +195,10 @@ def scenes_js(plan):
         else:
             xs = {1: [0.5], 2: [0.27, 0.73], 3: [0.2, 0.5, 0.8]}.get(len(s["props"]), [])
             for k, p in enumerate(s["props"]):
-                sz = 210 + 40 * k if len(s["props"]) > 1 else 300
+                sz = PROP_SIZE[len(s["props"])][k]
                 L.append(f'  const p{k} = sc.prop({j(p["name"])}, {{ x: sc.W * {xs[k]}, y: sc.H * 0.33, size: {sz}, hidden: true }});')
                 L.append(f"  p{k}.{'rise' if i == 0 or not p['at'] else 'pop'}({cue(p['at'], -0.1) if p['at'] else round(0.15 + 0.1 * k, 2)});")
+                L.append(f"  p{k}.bob(1.0, sc.dur, 10, {2.2 + 0.4 * k:.1f});")      # props float gently: the frame never freezes
                 if p["label"]:
                     L.append(f'  sc.text({j(p["label"])}, {{ x: sc.W * {xs[k]}, y: sc.H * 0.33 + {sz // 2 + 90}, size: 80, color: {j(ACCENTS[(k + 1) % 3])} }}).in({cue(p["at"]) if p["at"] else 0.6}, "pop");')
             m = s.get("mark")
@@ -198,16 +209,26 @@ def scenes_js(plan):
                     L.append(f'  p{m["prop"]}.glow({cue(m["at"])}, 1.4, "a3"); p{m["prop"]}.pulse({cue(m["at"], 0.2)}, 1.12);')
             if s["props"]:
                 look_y = "sc.H * 0.33"
-        L.append(f'  const me = sc.figure({{ x: {fig_x}, size: {size}, face: "dots" }});')
-        L.append(f"  me.lookAt(sc.W * 0.5, {look_y}, 0.3);")
         a = s["action"]
+        start_x = fig_x if s.get("chart") else ("sc.W * 0.32" if i % 2 else "sc.W * 0.68")     # sides alternate scene to scene
+        L.append(f'  const me = sc.figure({{ x: {start_x}, size: {size}, face: "dots", facing: {1 if i % 2 else -1} }});')
+        if not s.get("chart"):                                # a step toward the props before the beat: never a statue
+            L.append(f"  me.walkTo(sc.W * 0.5, 0.25, {{ d: 0.9 }});")
+        L.append(f"  me.lookAt(sc.W * 0.5, {look_y}, 1.2);")
+        L.append("  me.blinks(0.5, sc.dur);")
+        # one figure's actions must be scheduled in time order: every beat lands after the walk, the nod only before the gesture
+        L.append(f"  const tA = Math.max(1.4, {cue(a['at'], -0.1)});")
+        first_at = next((p["at"] for p in s["props"] if p["at"]), None)
+        if first_at and first_at != a["at"]:                 # a second beat: the figure reacts as the first prop arrives
+            L.append(f"  const tN = Math.max(1.3, {cue(first_at, 0.1)});")
+            L.append("  if (tN < tA - 0.9) me.nod(tN, 1);")
         if a["do"] == "point":
-            L.append(f"  me.point(sc.W * 0.5, {look_y}, {cue(a['at'], -0.1)});")
+            L.append(f"  me.point(sc.W * 0.5, {look_y}, tA);")
         elif a["do"] in ("think", "wave", "nod"):
-            L.append(f"  me.{a['do']}({cue(a['at'], -0.1)}, 1);")
+            L.append(f"  me.{a['do']}(tA, 1);")
         else:
-            L.append(f"  me.{a['do']}({cue(a['at'], -0.1)}{', { hold: true }' if a['do'] == 'celebrate' else ''});")
-        L.append(f'  me.emote({j(EMOTE[a["do"]])}, {cue(a["at"])});')
+            L.append(f"  me.{a['do']}(tA{', { hold: true }' if a['do'] == 'celebrate' else ''});")
+        L.append(f'  me.emote({j(EMOTE[a["do"]])}, tA + 0.1);')
         L.append("  sc.camera.push(0.2, sc.dur - 0.3, 1.05);")
         if i < n - 1:
             L.append('  sc.exit("slide-up", { d: 0.35 });')
@@ -330,6 +351,13 @@ def self_test():
     js = scenes_js(plan)
     assert js.count("film.scene(") == 5 and 'sc.cue("medium")' in js and "sc.barChart(" in js and "me.celebrate(" in js and "{ hold: true }" in js
     assert "Math.random" not in js and "Date" not in js and js.count('sc.exit("slide-up"') == 4
+    assert js.count("me.walkTo(") == 4 and js.count("me.blinks(") == 5 and ".bob(1.0" in js and "if (tN < tA - 0.9) me.nod(tN, 1);" in js
+    named = dict(raw, scenes=raw["scenes"][:2] + [dict(raw["scenes"][2], vo="The hidden mechanism is a medium for six fifty that makes large look cheap.")] + raw["scenes"][3:])
+    try:
+        check_plan(json.loads(json.dumps(named)), secs, props)
+        raise AssertionError("accepted a script that names its own structure")
+    except ValueError as err:
+        assert "names its own structure" in str(err), err
     fj = film_json(plan, {"c1": 3.0})
     assert fj["format"] == "9:16" and fj["clips"][0]["sfx"][0]["name"] == "pop" and fj["clips"][-1]["tail"] == 1.2 and "sfx" not in fj["clips"][1]
     # weights as sm-core.js: Nobody 7.5, buys 5.5, the 4.5 -> "medium" starts at 17.5 of 39.5 (popcorn. carries +6 for the stop)
