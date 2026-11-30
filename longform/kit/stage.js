@@ -99,7 +99,7 @@
     // captions
     const shown = S.show === 'type' ? [] : S.caps;   // a type scene's words are the picture: no caption under them
     if (S.look === 'collage') { caps.classList.add('paper'); cam.parentNode.parentNode.style.background = '#cdbf9f'; }   // captions as paper strips; paper shows in the seams
-    if (S.look === 'cosmic') cam.parentNode.parentNode.style.background = '#030304';   // deep space shows in the seams
+    if (S.look === 'cosmic') { cam.parentNode.parentNode.style.background = '#030304'; cards.classList.add('cosmic'); }   // deep space in the seams; dark glowing cards
     // word-timed captions (c.words): each word lights up while it is spoken (tl.set at its time: seek-safe)
     const paper = S.look === 'collage', ink = paper ? '#1b1a17' : '#fff', hot = paper ? g.Tokens.SIGNAL_RED : GOLD;
     const body = (c, i) => c.words ? c.words.map((w, k) => `<i id="${pre}-cp${i}w${k}" style="font-style:normal;color:${ink}">${esc(w.w)}</i>`).join(' ') : esc(c.text);

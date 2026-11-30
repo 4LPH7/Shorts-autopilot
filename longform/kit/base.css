@@ -8,4 +8,6 @@
 #root .cp { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; opacity: 0; }
 #root .cp span { display: inline-block; max-width: 1500px; padding: 10px 28px; border-radius: 16px; background: rgba(10, 12, 30, .72); color: #fff; font-weight: 800; font-size: 44px; line-height: 1.25; }
 #root .capbox.paper .cp span { background: #f6efdc; color: #1b1a17; font-family: 'IBM Plex Mono', monospace; font-weight: 600; border-radius: 3px; box-shadow: 0 8px 18px rgba(40, 25, 5, .4); }
+/* cosmic: a paper card turns dark with light ink (hues kept), then glows gold, like the rest of the space look */
+#root .cards.cosmic > div { filter: invert(.93) hue-rotate(180deg) drop-shadow(0 0 16px rgba(242, 193, 78, .5)); }
 #root .cover { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; }
