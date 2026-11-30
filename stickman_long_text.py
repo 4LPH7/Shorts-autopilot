@@ -1,7 +1,52 @@
-"""The two prompts of a stickman long video (stickman_long.py): the outline, and the scenes of one part. Kept apart so
-stickman_long.py stays under 800 lines. The LLM only fills checked JSON; it never writes animation code."""
+"""The text of a stickman long video (stickman_long.py): the two prompts (the outline, the scenes of one part), the
+subtitles and the manifest. Kept apart so stickman_long.py stays under 800 lines. The LLM only fills checked JSON; it
+never writes animation code."""
+
+import re
+from datetime import datetime
 
 import stick_templates as st
+
+
+def word_times(vo, dur, start):
+    """[(word, seconds)] with sm-core.js's cue weights (stick_templates.cue_time, for every word)."""
+    acc, ws = 0.0, []
+    for raw in vo.split():
+        clean = re.sub(r"[^\w']|_", "", raw).lower()
+        ws.append((raw, acc))
+        acc += max(2, len(clean)) + 1.5 + (3 if re.search(r"[,;: -]$", raw) else 0) + (6 if re.search(r"[.!?]$", raw) else 0)
+    return [(w, start + dur * a / (acc or 1)) for w, a in ws]
+
+
+def srt(clips, per=7):
+    """Subtitles (out/film.srt) from the cue estimates, at most `per` words a cue."""
+    def ts(t):
+        ms = int(round(t * 1000))
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    cues, t0 = [], 0.0
+    for c in clips:
+        if c.get("vo"):
+            ws, end = word_times(c["vo"], c["dur"], t0 + c["voStart"]), t0 + c["voStart"] + c["dur"]
+            for k in range(0, len(ws), per):
+                stop = ws[k + per][1] if k + per < len(ws) else end
+                cues.append((ws[k][1], stop, " ".join(w for w, _ in ws[k:k + per])))
+        t0 += c["duration"]
+    return "".join(f"{n}\n{ts(a)} --> {ts(b)}\n{text}\n\n" for n, (a, b, text) in enumerate(cues, 1))
+
+
+def manifest(sp, music, meta, total):
+    """What went into the film (every key the Long video page reads). lf_finish.manifest can't be used: its voice_name
+    looks a Kokoro voice up in the Edge table."""
+    return {"title": sp["title"], "made": datetime.now().isoformat(timespec="seconds"), "seconds": round(total, 1),
+            "look": "stick figures drawn in code (Stickman Kino)",
+            "script": "written by the LLM set in MoneyPrinterTurbo as checked scene plans (it never writes animation code); a person approves it",
+            "voices": {"Narrator": sp["narrator"]["voice"]},
+            "picture": "drawn in code by Stickman Kino (MIT) and rendered with HyperFrames on this PC; no stock footage, no picture or video generator, no real people",
+            "sound_effects": "synthesised by Stickman Kino on this PC; nothing downloaded",
+            "music": [{"file": n, "source": s} for n, s in music],
+            "claims": [{"scene": s["id"], "claim": f["claim"], "check": f["check"]} for s in sp["scenes"] for f in s["facts"]],
+            "disclosure": "The characters are stick figures and the voice is AI (Kokoro). YouTube's altered-or-synthetic-content question is about "
+                          "realistic depictions of real people, places or events, and none of this film is."}
 
 
 def outline_prompt(topic, minutes, speed=1.0, history=(), lessons=""):

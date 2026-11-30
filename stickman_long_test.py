@@ -70,8 +70,10 @@ def fixture_sp():
     fx = stt.FIXTURE["scenes"]
     hook = st.check_scene(fx[0], 0, 999, PROPS, {}, "16:9")
     number, icons, flow, story = stt.EXTRA
-    pool = [st.check_scene(s, 1, 999, PROPS, {}, "16:9") for s in
-            (number, fx[1], icons, fx[2], flow, CHAPTER["scenes"][0], story, fx[4], CHAPTER["scenes"][1])]   # no template twice in a row
+    chart = dict(fx[3], slots={k: v for k, v in fx[3]["slots"].items() if k != "illustrative"} | {"source": "Rucker and Galinsky 2008"})
+    pool = [st.check_scene(s, 1, 999, PROPS, {}, "16:9") for s in            # no template twice in a row, wrapping included
+            (number, chart, fx[1], icons, fx[2], flow, CHAPTER["scenes"][0], story, CHAPTER["scenes"][1], fx[4])]
+    assert pool[1]["template"] == "chart"
     for p in sp["parts"]:
         if p["kind"] == "cold":
             p["stick"] = [hook, st.check_scene(fx[1], 1, 999, PROPS, {}, "16:9")]
@@ -144,6 +146,10 @@ def self_test():
             assert sub == {c["id"]: man["vo"][c["id"]] for c in mine if c.get("vo")}
             fj = json.loads((cdir / "film.json").read_text(encoding="utf-8"))
             assert [c["id"] for c in fj["clips"]] == [c["id"] for c in mine] and fj["fps"] == 30 and fj["captions"] is False
+            assert fj["voice"] == sl.film_json("t", clips, 1.0)["voice"]          # the master's voice object: Kino's cache holds
+    edited = json.loads(json.dumps(sp))
+    edited["scenes"][1]["beats"][0]["text"] = "A changed line about the price tag."
+    assert sl.sync_beats(edited)["parts"][1]["stick"][0]["vo"] == "A changed line about the price tag."
     for bad in (494.0, 601.0):
         try:
             sl.length_problem(bad)

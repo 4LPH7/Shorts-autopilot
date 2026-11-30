@@ -22,7 +22,7 @@ from pathlib import Path
 import lf_screenplay as sc
 import stick_templates as st
 import stickman as sm
-from stickman_long_prompts import outline_prompt, part_prompt
+from stickman_long_text import manifest, outline_prompt, part_prompt, srt
 
 FPS = 30
 LIMITS = {"min": 495, "max": 600}                 # what the finished film may run
@@ -448,32 +448,6 @@ def chapters_text(marks, mids):
             + "\n".join(stamp(t) for t in mids) + "\n")
 
 
-def word_times(vo, dur, start):
-    """[(word, seconds)] with sm-core.js's cue weights (stick_templates.cue_time, for every word)."""
-    acc, ws = 0.0, []
-    for raw in vo.split():
-        clean = re.sub(r"[^\w']|_", "", raw).lower()
-        ws.append((raw, acc))
-        acc += max(2, len(clean)) + 1.5 + (3 if re.search(r"[,;: -]$", raw) else 0) + (6 if re.search(r"[.!?]$", raw) else 0)
-    return [(w, start + dur * a / (acc or 1)) for w, a in ws]
-
-
-def srt(clips, per=7):
-    """Subtitles from the cue estimates, at most `per` words a cue."""
-    def ts(t):
-        ms = int(round(t * 1000))
-        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
-    cues, t0 = [], 0.0
-    for c in clips:
-        if c.get("vo"):
-            ws, end = word_times(c["vo"], c["dur"], t0 + c["voStart"]), t0 + c["voStart"] + c["dur"]
-            for k in range(0, len(ws), per):
-                stop = ws[k + per][1] if k + per < len(ws) else end
-                cues.append((ws[k][1], stop, " ".join(w for w, _ in ws[k:k + per])))
-        t0 += c["duration"]
-    return "".join(f"{n}\n{ts(a)} --> {ts(b)}\n{text}\n\n" for n, (a, b, text) in enumerate(cues, 1))
-
-
 # ---- Stages (longform.run_all calls these for kind == "stickman") ------------------------------------------------
 
 def new_film(topic, minutes=9, gates=False):
@@ -529,13 +503,27 @@ def vo_durations(kdir):
     return {k: float(v["duration"]) for k, v in vo.items()}
 
 
+def sync_beats(sp):
+    """A line edited in screenplay.json's beats (the page's "Edit screenplay", then Redo) is the line that gets spoken."""
+    rows = {r["id"]: r for r in sp.get("scenes", [])}
+    for p in sp["parts"]:
+        beats = rows.get(p["id"], {}).get("beats", [])
+        if len(beats) == len(p["stick"]):
+            for s, b in zip(p["stick"], beats):
+                text = sc.clip(b.get("text"), 400)
+                if text and text != s["vo"]:
+                    s["vo"] = text
+    return page_view(sp)
+
+
 def voice(film, rate):
     """Kino voices every line (local Kokoro) in kino/. A total outside 510-585 s is voiced once more at a corrected speed
     (0.9-1.15); outside 495-600 s it stops with "shorten" or "lengthen". Old chunks and renders are cleared (a redo)."""
-    sp, kdir = sc.load(film.screenplay), film.dir / "kino"
+    sp, kdir = sync_beats(sc.load(film.screenplay)), film.dir / "kino"
+    sc.save(sp, film.screenplay)
     shutil.rmtree(film.dir / "chunks", ignore_errors=True)
     film.update(chunks_done=[])
-    speed, clips = max(0.9, min(1.15, float(rate or 1.0))), clip_list(sp)
+    speed, clips = round(max(0.9, min(1.15, float(rate or 1.0))), 3), clip_list(sp)
     for attempt in range(2):
         _write(kdir / "film.json", film_json(sp["title"], clips, speed))
         _write(kdir / "scenes.js", "const film = SM.film();\n")
@@ -548,7 +536,7 @@ def voice(film, rate):
         if TARGET[0] <= total <= TARGET[1] or attempt:
             break
         want = (TARGET[0] + TARGET[1]) / 2 - (total - now)
-        new = max(0.9, min(1.15, speed * now / want))
+        new = round(max(0.9, min(1.15, speed * now / want)), 3)      # the chunks carry this exact value (Kino's voice cache key)
         if abs(new - speed) < 0.005:
             break
         speed = new
@@ -714,7 +702,9 @@ def finish(film, settings):
     out.mkdir(exist_ok=True)
     audio.mkdir(exist_ok=True)
     chunks = sorted(p for p in (film.dir / "chunks").iterdir() if p.is_dir())
-    mp4s = [next((c / "renders").glob("*.mp4")) for c in chunks]
+    mp4s = [next((c / "renders").glob("*.mp4"), None) for c in chunks]
+    if None in mp4s:
+        raise RuntimeError(f"part {mp4s.index(None) + 1} has no render: continue the film to render it")
     total = total_of(clips)
     film.say("joining the parts", 0.1)
     silent = _concat(mp4s, out / "silent.mp4", "-c:v", "copy", "-an")
@@ -751,20 +741,6 @@ def finish(film, settings):
     _write(film.dir / "manifest.json", manifest(sp, used, m, total))
     film.update(stage="review", progress=1.0, checks=checks, thumb=(out / "thumb.jpg").exists(), error="",
                 message="ready to watch" if checks["ok"] else "ready, but some checks need a look")
-
-
-def manifest(sp, music, meta, total):
-    """What went into the film (every key the Long video page reads)."""
-    return {"title": sp["title"], "made": datetime.now().isoformat(timespec="seconds"), "seconds": round(total, 1),
-            "look": "stick figures drawn in code (Stickman Kino)",
-            "script": "written by the LLM set in MoneyPrinterTurbo as checked scene plans (it never writes animation code); a person approves it",
-            "voices": {"Narrator": sp["narrator"]["voice"]},
-            "picture": "drawn in code by Stickman Kino (MIT) and rendered with HyperFrames on this PC; no stock footage, no picture or video generator, no real people",
-            "sound_effects": "synthesised by Stickman Kino on this PC; nothing downloaded",
-            "music": [{"file": n, "source": s} for n, s in music],
-            "claims": [{"scene": s["id"], "claim": f["claim"], "check": f["check"]} for s in sp["scenes"] for f in s["facts"]],
-            "disclosure": "The characters are stick figures and the voice is AI (Kokoro). YouTube's altered-or-synthetic-content question is about "
-                          "realistic depictions of real people, places or events, and none of this film is."}
 
 
 def steps(film, settings, ask_llm):
