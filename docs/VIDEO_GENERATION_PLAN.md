@@ -11,7 +11,6 @@ Keep Shorts Autopilot's Python desktop app, scheduler, review queue, approval st
 2. Add a source-backed script and scene plan, with an approval checkpoint before rendering.
 3. Add Kokoro as an optional local voice provider and align captions to the finished voice audio.
 4. Add HyperFrames as an optional renderer for a distinctive, repeatable editorial-motion style; retain MoneyPrinterTurbo for the current stock-footage path.
-5. Add local or hosted AI-generated B-roll only as an opt-in per-scene source after a cost, hardware, and license preflight.
 
 This should improve quality without replacing the working automation around render review and publishing. The default should remain low-cost, resumable, and human-approved.
 
@@ -93,9 +92,6 @@ The supplied [4LPH7 GitHub Stars page](https://github.com/4LPH7?tab=stars) was b
 | 4 | [AI Video Factory](https://github.com/ersinkoc/AI-Video-Factory) — 105 stars, MIT | 8.6/10 | Topic-to-story stages, explicit script/storyboard approvals, resumable/idempotent work, four motion modes, character/style libraries, blind visual review, provider routing, content-hash caching, and cost estimates before paid calls. | **Port the workflow architecture, not the app.** Its Claude-agent, web-Studio, Remotion, and paid-provider stack would be a large rewrite here. |
 | 5 | [Kokoro](https://github.com/hexgrad/kokoro) — 9.9k stars, Apache-2.0 | 8.4/10 | Open-weight 82M TTS model with a local Python pipeline; useful for voice auditions without a per-video voice API bill. | **Add an optional local TTS adapter and voice audition.** Listen to blind A/B samples before selecting a default; model quality is subjective, and model/voice asset terms should be checked separately. |
 | 6 | [paper-reel](https://github.com/haiderfarooq3/paper-reel) — 77 stars, MIT | 8.1/10 | Uses the voice as the timeline clock, aligns words locally, triggers props on spoken words, and renders expressive word-level captions. Clear example of a complete visual style. | **Port timing and style patterns.** Its documented setup is macOS-specific, so adapt the ideas to Windows rather than installing it as a runtime dependency. |
-| 7 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) + [WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) — 144k + 6.8k stars; GPL-3.0 app / Apache-2.0 wrapper | 7.4/10 | Local model orchestration and image/video conditioning for bespoke B-roll; can offer a local alternative to stock footage for a few important shots. | **Optional, experimental visual provider only.** Custom nodes, model weights, VRAM, installs, and per-model licenses need separate review. Never make it required for ordinary renders. |
-| 8 | [Kinoloom](https://github.com/harlixay7/Kinoloom) — 21 stars, MIT | 6.9/10 | Local Windows film workflow, character/location continuity, short-clip chaining, and shot QA. The author reports testing on one RTX 3070 8 GB machine with 64 GB RAM. | **Use as a benchmark/reference.** It is a one-machine film studio with separately supplied weights and model-specific terms, which is more than this Shorts pipeline needs. |
-| 9 | [Pika H3 Flex](https://github.com/Pika-Labs/Pika-H3-Flex) — 463 stars; model weights use the MiniMax H3 Community License | 6.6/10 | Reference-guided video, six-step generation, synchronized audio, native 480p/768p, and higher-resolution hosted API options. Could make a few hero shots more cinematic. | **Hold for a later provider trial.** Check the model agreement, compute needs, API prices, and output rights before offering it in Settings. |
 | 10 | [Remotion](https://github.com/remotion-dev/remotion) — 69.9k stars, Remotion License | 6.3/10 | Mature React-based programmatic video rendering and many examples. Good compositional control, but it overlaps with HyperFrames for this use case. | **Do not choose as the first renderer.** Remotion is source-available under its own license. Individuals and small teams may qualify for free use; larger automated-video use can require a company plan, with current automator pricing at $0.01/render and a $100/month minimum. Recheck the current terms before use. |
 | 11 | [SenseNova 6.8 Code2Video](https://github.com/OpenSenseNova/SenseNova-6.8-Code2Video) — 321 stars; model has 27B parameters | 5.9/10 | Code-driven motion graphics make exact text, charts, coordinates, and timing editable and reproducible. | **Research reference only.** Use the ideas for precise graphics; do not make a 27B model a production dependency. Confirm model license and hardware requirements before any trial. |
 | 12 | [Digital Human Koubo](https://github.com/andyhuo520/digital-human-koubo) — 1.7k stars, MIT | 5.4/10 | Talking-head avatar, lip sync, voice cleanup, captions, and packaging components. | **Out of the default path.** This project currently targets faceless explainers; an avatar can make videos feel more synthetic, and its examples use paid Renoise credits. Revisit only if a presenter format is deliberately chosen. |
@@ -132,7 +128,6 @@ Start with three user-selectable modes:
 
 1. **Stock documentary:** current Pixabay/Coverr/local library flow, with better scene-to-script matching.
 2. **Editorial motion:** HyperFrames templates for kinetic typography, simple diagrams, source cards, timelines, and highlight overlays over real footage.
-3. **Hybrid:** mostly stock/local media, with a small number of opt-in generated clips for the most important scenes.
 
 Create a small set of coherent styles rather than hundreds of loosely different presets. For this niche, start with an editorial collage/motion-graphics style that can show real examples and precise text. Use generated footage as illustration, not evidence, and label it where viewers could mistake it for documentary footage.
 
@@ -175,7 +170,7 @@ Keep the new responsibilities in small modules rather than growing `daily_shorts
 - `episode_plan.py`: schema, validation, source notes, scene manifest, atomic stage state.
 - `voice_providers/`: current MPT/Edge path and optional local Kokoro adapter behind one interface.
 - `alignment.py`: word/phrase timing derived from the finished voice file.
-- `visual_providers/`: current stock/local footage plus an opt-in ComfyUI/provider adapter.
+- `visual_providers/`: current stock/local footage.
 - `renderers/`: current MPT renderer and optional HyperFrames renderer.
 - `quality_report.py`: duration, media, caption, audio, source/credit checks.
 
@@ -228,16 +223,6 @@ Continue to use the current `review/`, `approved/`, `posted/`, and scheduler beh
 
 **Exit:** a template render is repeatable from the same inputs, uses the exact approved narration, and produces an MP4 and QA report compatible with Review.
 
-### Phase 5 — Optional AI-generated B-roll
-
-- First implement one provider adapter only, behind a user-selected visual mode and a per-video budget.
-- Generate only scenes where stock/local footage cannot express the idea; cap clip duration and number of generations.
-- Keep original prompts, model/provider/version, license/source metadata, returned files, and cost in the episode record.
-- Fall back to stock/local footage on timeout, model failure, or over-budget status.
-- Pilot ComfyUI/Wan first for self-hosted control if hardware permits. Treat Pika H3 Flex as a separate gated trial due model terms and the hosted API path.
-
-**Exit:** generated scenes are visibly useful, licensed for the intended use, within the configured cost/resource limit, and do not block ordinary video production.
-
 ### Phase 6 — Pilot and tune
 
 - Produce a small matched batch in stock, editorial, and hybrid modes using the same topic/script quality target.
@@ -252,8 +237,6 @@ Continue to use the current `review/`, `approved/`, `posted/`, and scheduler beh
 - Every factual claim that drives the story has a source note or a clear human-verification flag.
 - Captions and scene changes are based on the final voice track, not the original estimated word count.
 - Repeated episodes have a deliberate house style while scene content remains specific to each script.
-- A missing AI provider, GPU, API key, or generated clip falls back to the current stock/local workflow.
-- Costs and licenses are visible before optional paid generation; no paid provider is invoked by default.
 - Every final video remains in the existing Review queue and requires approval before upload.
 
 ## Content guardrails
@@ -327,16 +310,12 @@ Use the user's earlier checklist as a case study in persuasive framing, not as a
 - [Dave Nick Business faceless-channel video](https://www.youtube.com/watch?v=T7NI2eyr22s) and [published chapter/transcript summary](https://videohighlight.com/v/T7NI2eyr22s?view=defaultSummary)
 - [YouTube Studio analytics: Shorts and video reports](https://support.google.com/youtube/answer/12942217)
 
-- [Trendshift: AI video generation topic](https://trendshift.io/topics/ai-video)
 - [MoneyPrinterTurbo README](https://github.com/harry0703/MoneyPrinterTurbo/blob/main/README-en.md) and [editable local video project design](https://github.com/harry0703/MoneyPrinterTurbo/blob/main/docs/video-projects.md)
 - [HyperFrames introduction](https://github.com/heygen-com/hyperframes/blob/main/docs/introduction.mdx), [CLI](https://github.com/heygen-com/hyperframes/blob/main/packages/cli/README.md), and [license](https://github.com/heygen-com/hyperframes/blob/main/LICENSE)
 - [Vibe Knowledge](https://github.com/andyhuo520/vibe-knowledge)
 - [AI Video Factory](https://github.com/ersinkoc/AI-Video-Factory)
 - [Kokoro](https://github.com/hexgrad/kokoro)
 - [paper-reel](https://github.com/haiderfarooq3/paper-reel)
-- [ComfyUI](https://github.com/Comfy-Org/ComfyUI) and [WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper)
-- [Kinoloom](https://github.com/harlixay7/Kinoloom)
-- [Pika H3 Flex model card and license](https://huggingface.co/Pika-Labs/Pika-H3-Flex)
 - [Remotion license terms](https://www.remotion.dev/docs/terms)
 - [SenseNova Code2Video](https://github.com/OpenSenseNova/SenseNova-6.8-Code2Video)
 - [Digital Human Koubo](https://github.com/andyhuo520/digital-human-koubo)

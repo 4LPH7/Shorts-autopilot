@@ -20,8 +20,8 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 ```
 
 - **Topics never repeat.** An LLM (Claude by default) picks a fresh topic in your niche every time.
-- **Pictures made for the words, in one style.** In the default *Cinematic* mode the LLM writes a shot list (one shot per spoken beat), an image model paints every shot in one style pack, and each picture is filmed for exactly the beat's length with an eased camera move. Pictures come from MuAPI (a cent each), Gemini, or a free service; stock clips remain as a mode and as the fallback. See [docs/QUALITY_SETUP.md](docs/QUALITY_SETUP.md).
-- **A real narrator.** Gemini's voices (free, told how to read in plain words), ElevenLabs or MiniMax speak the script in one request; Whisper then times every word and checks every sentence. The free Microsoft and Kokoro voices are still there.
+- **Two Short makers, both free.** A *stock* Short cuts free stock clips to the narration, one clip per spoken beat. An *AI* Short is written and drawn by Claude: every scene is SVG line art or paper collage that HyperFrames animates, with no stock footage and no picture or video generator.
+- **A real narrator.** Gemini's voices (free, told how to read in plain words), ElevenLabs or MiniMax speak the script in one request; Whisper then times every word and checks every sentence. The free Microsoft and Kokoro voices are still there. Gemini's free tier allows 10 voice requests a day per model (one Short is one request). The 2.5 TTS models follow the delivery note; the 3.x TTS models would read it aloud, so they get the bare text.
 - **Footage matches the script, to the second.** The voiceover is made first, so every sentence group ("beat") has exact timing. For each beat the app searches several free sources, then **Claude looks at the candidate clips as they will appear on a phone** and picks the best one for the words being spoken. Each clip is cut to the beat's exact length from the calm middle of the footage, so the picture changes when the words do. No clip repeats within a video. See [How clips are chosen](#how-clips-are-chosen).
 - **Studio narration:** every sentence is spoken on its own with a chosen pause after it, mastered with warmth and presence, and **checked against the script by Whisper** so a garbled sentence is caught and redone. Free Microsoft neural voices (including the newest Multilingual ones) or Kokoro running offline on this PC. Hear ten of them first with **Audition voices**. See [Narration and sound](#narration-and-sound).
 - **Sound design:** whooshes into the cuts and a hit on big numbers, all synthesised here from noise and sine waves (nothing downloaded, so no Content ID risk), with music that ducks under the voice and a mix matched to YouTube's loudness.
@@ -41,8 +41,7 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 | An LLM: [Claude Code](https://claude.com/claude-code) CLI (default, uses your Claude plan), or a DeepSeek / Gemini / OpenAI / OpenRouter key, or local Ollama | writes topics, scripts, search words, titles | plan or API cost |
 | [Pixabay API key](https://pixabay.com/api/docs/) | stock footage (Pexels has paused new keys) | free |
 | *Optional:* [Coverr API key](https://api.coverr.co/docs/) | a second footage source | free |
-| *Recommended:* [MuAPI key](https://muapi.ai/dashboard) with a few dollars of credit | generated pictures for the Cinematic mode (about a cent each) | pay per picture |
-| *Recommended:* [Gemini key](https://aistudio.google.com/apikey) | premium narration (free tier: 10 requests a day, one Short is one request); its image models need billing | free / pay as you go |
+| *Recommended:* [Gemini key](https://aistudio.google.com/apikey) | premium narration (free tier: 10 requests a day, one Short is one request) | free / pay as you go |
 | *Optional:* ElevenLabs or MiniMax key | other premium voices | their plans |
 | [Upload-Post](https://upload-post.com) account with your YouTube channel connected | uploading | free plan: 10 uploads a month |
 
@@ -58,7 +57,7 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 4. In the app, open the **Setup** tab and work down the checklist until every row is green ✔:
    - **Script writer:** choose `claude_code` (no key) or a provider and paste its key, then **Save**.
    - **Stock footage:** paste your Pixabay key, then **Save**. A Coverr key is optional and adds a second source.
-   - **Pictures and voices:** paste a MuAPI key (and top it up) for generated pictures, and a Gemini key for the narrator. Without them the free picture service is used (slow, softer) and the Microsoft voices speak.
+   - **Voices:** a Gemini key for the narrator (optional). Without it the free Microsoft and Kokoro voices speak.
    - **Upload-Post:** tick Enabled, paste the API key and enter the **profile name**, then **Save**. The profile name is the user listed on Upload-Post's *Users* page (often `default`), not your email.
    - **Daily schedule:** click **Register / repair schedule**.
    - Click **Run full check**: it tests the LLM, footage and Upload-Post in about 20 seconds.
@@ -78,7 +77,7 @@ Later, open the app from the desktop shortcut or **`Shorts Autopilot.bat`**.
 | **Long video** | Make, watch and approve 8-10 minute animated films: start one from a question, follow its progress, **Watch**, **Approve** or **Reject...** it, and copy the title, description and tags for a hand upload. See [Long videos](#long-videos). |
 | **Music** | Your approved tracks with their mood tags (the AI uses the tags to match a track to each video). **▶ Listen** plays one. **Add track...** asks for the source, mood tags and a license confirmation. No tracks means voice-only videos. |
 | **Clips** | Two things. **Shorts from a video you have the rights to**: choose your own video (or one licensed for reuse), say where it comes from, and the app cuts the best moments into captioned, scored Shorts that wait in Review: see [below](#shorts-from-a-video-you-have-the-rights-to). And your own clip library: footage you download by hand from Mixkit, Vidsplay or Coverr. Add each with a source and a few tags, and the picker considers it whenever the tags match a scene. |
-| **Settings** | Niche, language, voice, **voice speed**, script rules, uploads per month, run times, number of videos to keep waiting, **music mode** (AI best fit / always one track / none), music volume, **narration and sound** (voice engine, voice, delivery note, mastering, sound effects, an **Audition voices** button), **pictures** (cinematic / stock / hybrid, style pack, image provider, budget per video, long-film backgrounds), **look and motion** (camera moves, colour grade, highlight colour), upload mode, quota cycle, cache cleanup, YouTube privacy. Changing the run times re-registers the schedule. You can also pause or resume the schedule here. |
+| **Settings** | Niche, language, voice, **voice speed**, script rules, uploads per month, run times, number of videos to keep waiting, **music mode** (AI best fit / always one track / none), music volume, **narration and sound** (voice engine, voice, delivery note, mastering, sound effects, an **Audition voices** button), **look and motion** (camera moves, colour grade, highlight colour), upload mode, quota cycle, cache cleanup, YouTube privacy. Changing the run times re-registers the schedule. You can also pause or resume the schedule here. |
 | **Setup** | Health checklist with a fix button on every row (see Install). |
 | **Logs** | The full run log, with a *Problems only* filter. |
 
@@ -204,9 +203,8 @@ shorts-autopilot/
 ├─ task_common.ps1          shared by both schedule scripts: the hidden-launch action, wake and late-start settings
 ├─ autopilot_gui.pyw        the app (Tkinter)
 ├─ daily_shorts.py          the engine: schedule, queue, music, learning, uploads
-├─ genmedia.py              generated media providers (MuAPI, Gemini, ElevenLabs, MiniMax, Pollinations), cost ledger, budget
-├─ visuals.py               the Cinematic mode: shot list, style packs, keyframes, camera moves over stills
-├─ footage.py               finding, looking at and placing clips (and filming a still picture)
+├─ genmedia.py              premium voices (Gemini, ElevenLabs, MiniMax)
+├─ footage.py               finding, looking at and placing clips
 ├─ voices.py                the narration step: runs the worker, masters the voice, writes the subtitle files
 ├─ narrate.py               the narration worker (runs in .venv-audio): Edge or Kokoro, Whisper timing and check
 ├─ sound.py                 voice mastering and the synthesised sound effects
@@ -253,12 +251,6 @@ Each video is an `.mp4` plus a `.json` with `topic`, `title`, `description`, `ta
 | `voice` | `en-US-AndrewMultilingualNeural` | a voice of the engine: a Gemini voice such as `Charon`, an ElevenLabs name or id, a MiniMax voice id, an Edge voice name, or a Kokoro voice such as `af_heart` (press **Audition voices** to hear them) |
 | `voice_style` | a documentary narrator | how a Gemini voice reads, in plain words |
 | `voice_model` | empty | a premium engine's model name (blank = its default) |
-| `visual_mode` | `cinematic` | `cinematic` (generated pictures in one style), `stock` (clips) or `hybrid` (clips, a generated picture where none fits) |
-| `visual_style` | `cinematic` | `cinematic`, `noir`, `documentary` or `illustrated` |
-| `image_provider` | `auto` | `auto` (every provider with a key, the free one last), `muapi`, `gemini` or `pollinations` |
-| `image_model` | empty | a provider's picture model (MuAPI default `z-image-turbo`) |
-| `gen_budget_usd` | `1.0` | the most generated media may cost per video |
-| `lf_backgrounds` | `painted` | `painted`, `photo` or `off`: generated backgrounds behind the characters of a long film. Only from a paid picture service (MuAPI credits or Gemini billing): the free one ignores the style and stamps its logo, so on it films keep their drawn rooms |
 | `voice_rate` | `1.05` | speaking speed (1.0 = normal) |
 | `voice_master` | `true` | warmth, presence and a gentle compressor on the voice |
 | `sfx_level` | `subtle` | sound effects: `off`, `subtle` (every other cut and big numbers) or `full` (every cut, an intro and a riser) |
@@ -394,7 +386,6 @@ The checks (`motion.check_ass`) allow at most two text sizes, one accent colour,
 | "Pexels key issuance paused" | Use Pixabay (the default here). |
 | Footage doesn't fit | Reject the video and say what was wrong (Footage reason): the lesson is applied to the next shot plans. Add better clips in the **Clips** tab, or a Coverr key in Setup for more candidates. |
 | "Vision pick failed" in the log | The Claude CLI couldn't read the contact sheets (not installed, not logged in, or usage limit). The first search result is used instead, so videos still finish but match less well. |
-| "Images: only the free Pollinations service is set up" and a render takes 25 minutes | No funded picture provider: MuAPI has no credits or no key, Gemini pictures need billing. Top up MuAPI (a few dollars last months) in Setup → Pictures and voices, or switch **Visuals** to Stock footage. |
 | "Studio narration failed (HTTP 429 ...)" with a Gemini voice | Gemini's free tier allows 10 voice requests a day per model; a Short is one request, a retry two. Wait for the reset, set `voice_model` to another TTS model, enable billing on the key, or choose another engine. The video still finished with MoneyPrinterTurbo's voice. |
 | Claude's usage limit ran out | Topics, scripts and screenplays switch to [OmniRoute](https://github.com/diegosouzapw/OmniRoute)'s free models by themselves (the log says "OmniRoute wrote this one instead"), and go back to Claude once the limit resets. Set up under `[app]` in MoneyPrinterTurbo's `config.toml`: `omniroute_api_key`, plus `omniroute_model` (default `Claude-free`). OmniRoute must be running on port 20128. Picture checks still need Claude. |
 | Use a Claude API key (API credits) instead of the subscription | Under `[app]` in MoneyPrinterTurbo's `config.toml` (`D:\MPT\config.toml`) fill in the `anthropic_api_key = "sk-ant-..."` line that is already there and, optionally, `anthropic_model_name = "claude-fable-5-1"` (default `claude-opus-5-5`; `anthropic_model` works too). Topics, scripts, screenplays and story Shorts then go to the API first (billed to the key's credits, with retries and no 5-hour limit); if it can't answer, the Claude Code CLI and then OmniRoute take over. Keep the key in `config.toml` rather than a system-wide `ANTHROPIC_API_KEY`, which Claude Code can also pick up for your own sessions and bill to the same credits. `--doctor` shows `claude_api` (key set, package installed, model) without sending a request. |
@@ -412,5 +403,5 @@ The checks (`motion.check_ass`) allow at most two text sizes, one accent colour,
 - Narration: [Kokoro-82M](https://github.com/hexgrad/kokoro) (Apache-2.0) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT); [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT) with OpenAI's [Whisper](https://github.com/openai/whisper) models (MIT); [edge-tts](https://github.com/rany2/edge-tts) for Microsoft's free neural voices.
 - Motion design rules (one accent colour, motivated motion, no zoom on every cut, safe zones): ideas from [bang-motion](https://github.com/bangtutorial/bang-motion) by bangtutorial (MIT). No code was copied. Other motion-graphics projects were studied for ideas only, because they carry no license.
 - Footage: [Pixabay](https://pixabay.com/service/license-summary/), [Coverr](https://coverr.co/license). Music: [Mixkit](https://mixkit.co/license/). Uploading: [Upload-Post](https://upload-post.com).
-- Generated pictures and voices: [MuAPI](https://muapi.ai) (Z-Image, Nano Banana, Seedream, Seedance and others, pay per call), [Gemini API](https://ai.google.dev) (voices and images), [Pollinations](https://pollinations.ai) (free pictures), [ElevenLabs](https://elevenlabs.io), [MiniMax](https://www.minimax.io). Read each provider's terms on output rights before monetising; generated pictures are illustration, never evidence, and the upload is flagged as synthetic media.
+- Premium voices: [Gemini API](https://ai.google.dev) (voices), [ElevenLabs](https://elevenlabs.io), [MiniMax](https://www.minimax.io). Read each provider's terms on output rights before monetising.
 - Shorts Autopilot is MIT licensed, see [LICENSE](LICENSE). Use it within YouTube's policies; you're responsible for what your channel posts.

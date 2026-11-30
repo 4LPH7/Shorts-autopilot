@@ -137,43 +137,8 @@ def run():
     placement_test()
     short_test()
     lipsync_test()
-    backgrounds_test()
     gates_test()
     print("long-film self-test passed")
-
-
-def backgrounds_test():
-    """Generated rooms come only from a paid picture service: the free one ignores the style and stamps a logo, so the
-    film keeps its drawn rooms. A picture is cached under the service that made it; an older untagged one is ignored."""
-    import tempfile
-    from pathlib import Path
-
-    import daily_shorts
-    import genmedia
-    import longform
-    saved, calls = (daily_shorts.load_settings, genmedia.image_providers, genmedia.image), []
-
-    def fake_image(prompt, dest, providers, *rest):
-        calls.append(list(providers))
-        Path(dest).write_bytes(b"picture")
-        return Path(dest), providers[0], "m"
-    with tempfile.TemporaryDirectory() as tmp:
-        film = longform.Film.__new__(longform.Film)
-        film.dir, film.meta = Path(tmp), {}
-        (film.dir / "bg").mkdir()
-        (film.dir / "bg" / "street-day-painted.png").write_bytes(b"old free picture with a logo")
-        sp = {"scenes": [{"id": "s01", "room": "street", "tone": "day", "start": {}}]}
-        try:
-            daily_shorts.load_settings = lambda: {**daily_shorts.DEFAULTS, "lf_backgrounds": "painted", "image_provider": "auto"}
-            genmedia.image = fake_image
-            genmedia.image_providers = lambda preferred="auto": ["pollinations"]
-            assert longform.room_backgrounds(film, sp, film.dir / "project") == {} and not calls and "drawn rooms" in film.meta["message"]
-            genmedia.image_providers = lambda preferred="auto": ["muapi", "pollinations"]
-            got = longform.room_backgrounds(film, sp, film.dir / "project")
-            assert calls == [["muapi"]] and got == {"s01": "assets/bg/street-day-painted-muapi.png"}
-            assert longform.room_backgrounds(film, sp, film.dir / "project") == got and len(calls) == 1      # cached
-        finally:
-            daily_shorts.load_settings, genmedia.image_providers, genmedia.image = saved
 
 
 def short_reply(n_words=80, hook="A man sold the Eiffel Tower. Twice."):

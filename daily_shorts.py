@@ -84,16 +84,9 @@ DEFAULTS = {
     "motion_level": "subtle",           # animated captions and camera moves: off, subtle or dynamic
     "look": "clean",                    # one colour grade over every clip: clean, cinematic or warm
     "accent_color": "#FFD60A",          # the single highlight colour (keywords and big numbers)
-    "visual_mode": "cinematic",         # pictures: cinematic (generated keyframes, one style), stock (clips), hybrid (clips,
-                                        # a generated picture for every beat no clip fits)
-    "visual_style": "cinematic",        # the style pack for generated pictures: cinematic, noir, documentary, illustrated
-    "image_provider": "auto",           # auto (every provider with a key, the free one last), muapi, gemini, pollinations
-    "image_model": "",                  # a provider's endpoint/model name; blank = its default (MuAPI: z-image-turbo)
-    "gen_budget_usd": 1.0,              # the most generated pictures and clips may cost per video
     "voice_style": ("Read like a gripping documentary narrator: low, intimate and deliberate, with quiet tension; "
                     "clear consonants, no rush."),  # how a Gemini voice delivers the script (plain words)
     "voice_model": "",                  # a premium engine's model name; blank = its default (Gemini: gemini-2.5-flash-preview-tts)
-    "lf_backgrounds": "painted",        # long films: painted or photo backgrounds behind the characters, or off
     "short_maker": "explainer",         # what a scheduled run renders: explainer (drawn, no stock), story, footage (stock clips), or alternate
     "lf_voice_rate": 1.1,               # long films: voice speed (1.0 was judged slow)
     "lf_music_gain": 0.32,              # long films: how loud the music bed sits under the voice
@@ -121,10 +114,6 @@ VOICE_ENGINES = ("edge", "kokoro", "mpt", "gemini", "elevenlabs", "minimax")
 SFX_LEVELS = ("off", "subtle", "full")
 MOTION_LEVELS = ("off", "subtle", "dynamic")
 LOOKS = ("clean", "cinematic", "warm")
-VISUAL_MODES = ("cinematic", "stock", "hybrid")
-VISUAL_STYLES = ("cinematic", "noir", "documentary", "illustrated")      # keys of visuals.STYLES
-IMAGE_PROVIDERS = ("auto", "muapi", "gemini", "pollinations")
-LF_BACKGROUNDS = ("painted", "photo", "off")
 SHORT_MAKERS = ("footage", "story", "explainer", "alternate")
 # Quota cycle, copied from the settings by load_settings(). Tests set it explicitly.
 QUOTA = {"reset_day": 1, "meter_used": 0, "meter_date": None}
@@ -220,20 +209,8 @@ def save_settings(s):
         raise ValueError(f"motion must be one of {MOTION_LEVELS}")
     if clean["look"] not in LOOKS:
         raise ValueError(f"look must be one of {LOOKS}")
-    if clean["visual_mode"] not in VISUAL_MODES:
-        raise ValueError(f"visuals must be one of {VISUAL_MODES}")
-    if clean["visual_style"] not in VISUAL_STYLES:
-        raise ValueError(f"visual style must be one of {VISUAL_STYLES}")
-    if clean["image_provider"] not in IMAGE_PROVIDERS:
-        raise ValueError(f"image provider must be one of {IMAGE_PROVIDERS}")
-    clean["image_model"] = str(clean["image_model"] or "").strip()
-    clean["gen_budget_usd"] = float(clean["gen_budget_usd"])
-    if clean["gen_budget_usd"] < 0:
-        raise ValueError("the generated media budget can't be negative")
     clean["voice_style"] = str(clean["voice_style"] or "").strip()[:300]
     clean["voice_model"] = str(clean["voice_model"] or "").strip()
-    if clean["lf_backgrounds"] not in LF_BACKGROUNDS:
-        raise ValueError(f"long film backgrounds must be one of {LF_BACKGROUNDS}")
     if clean["short_maker"] not in SHORT_MAKERS:
         raise ValueError(f"the Short maker must be one of {SHORT_MAKERS}")
     accent = str(clean["accent_color"])
@@ -1226,63 +1203,6 @@ def repair_footage(ask_llm, topic, beats, queries, ranked, weak, searchers, visi
     return ranked, left
 
 
-def generated_pictures(ask_llm, topic, beats, s, seed, work, lessons_text, vis):
-    """Every beat as a generated keyframe in one style (visuals = cinematic). Returns (ranked, camera, vis); ranked is
-    {} when too few pictures could be made, so the stock-footage path takes over. `vis` collects what the Review page
-    shows: provider, cost, which beats borrowed a neighbour's picture."""
-    import genmedia
-    import visuals
-    if not visuals.ready(s):
-        print("Visuals: no image provider is set up (a MuAPI or Gemini key in Setup); using stock footage")
-        vis["note"] = "no image provider"
-        return {}, None, vis
-    budget = genmedia.Budget(float(s.get("gen_budget_usd", 1.0)), seed)
-    try:
-        shots = visuals.parse_shots(ask_llm(visuals.shot_prompt(topic, beats, vis["style"], lessons_text)), beats)
-    except Exception as err:
-        print(f"Shot list failed ({type(err).__name__}: {str(err)[:120]}); the shots follow the words instead")
-        shots = visuals.parse_shots("", beats)
-    frames, report = visuals.make_keyframes(shots, vis["style"], work, s, budget, log=print)
-    vis.update(spent=round(budget.used, 3), providers=report["providers"], shots=[sh["shot"] for sh in shots])
-    if len(frames) < max(1, -(-len(beats) // 3)):           # under a third of the pictures: not worth it
-        print(f"Visuals: only {len(frames)} of {len(beats)} keyframes could be made; using stock footage instead")
-        vis["note"] = f"keyframes failed for beats {report['failed'][:6]}" + (f"; {report['budget_stop']}" if report.get("budget_stop") else "")
-        return {}, None, vis
-    frames, borrowed = visuals.fill_gaps(frames, len(beats))
-    if borrowed:
-        print(f"Visuals: {len(borrowed)} beat(s) reuse a neighbour's picture: {[i + 1 for i in borrowed]}")
-    vis.update(keyframes=len(beats) - len(borrowed), borrowed=[i + 1 for i in borrowed])
-    ranked = {i: [visuals.still_candidate(i, f)] for i, f in frames.items()}
-    camera = visuals.camera_for_stills(beats, s, seed, [sh["move"] for sh in shots])
-    return ranked, camera, vis
-
-
-def patch_weak_beats(ask_llm, topic, beats, ranked, weak, s, seed, work, lessons_text, vis):
-    """visuals = hybrid: every beat no stock clip fits gets a generated picture instead. Returns (ranked, still weak, vis)."""
-    import genmedia
-    import visuals
-    if not weak or not visuals.ready(s):
-        return ranked, weak, vis
-    sub = [beats[i] for i in weak]
-    budget = genmedia.Budget(float(s.get("gen_budget_usd", 1.0)), seed)
-    try:
-        shots = visuals.parse_shots(ask_llm(visuals.shot_prompt(topic, sub, vis["style"], lessons_text)), sub)
-    except Exception as err:
-        print(f"Shot list failed ({type(err).__name__}: {str(err)[:120]}); the shots follow the words instead")
-        shots = visuals.parse_shots("", sub)
-    frames, report = visuals.make_keyframes(shots, vis["style"], work, s, budget, log=print)
-    left, got = [], []
-    for n, i in enumerate(weak):
-        if n in frames:
-            ranked[i] = [visuals.still_candidate(i, frames[n])] + ranked.get(i, [])
-            got.append(i + 1)
-        else:
-            left.append(i)
-    vis.update(spent=round(budget.used, 3), providers=report["providers"], generated_beats=got)
-    print(f"Visuals: {len(got)} of {len(weak)} weak beat(s) got a generated picture")
-    return ranked, left, vis
-
-
 def quality_checks(video, work, narration=None, weak=()):
     """Automatic checks on a finished video (qa.py). Returns the report, or None if they couldn't run: a failed
     check only flags the video for you, it never blocks it. `weak` lists the beats with no strongly matching clip."""
@@ -1404,37 +1324,24 @@ def render_one(M, s):
         print(f"Voiceover {total:.1f}s -> {len(beats)} beats")
         clock.mark("narration")
 
-        # 2. The pictures: generated keyframes in one style (cinematic), stock clips (stock), or clips with a
-        #    generated picture for every beat no clip fits (hybrid). Generated pictures fall back to stock.
+        # 2. The pictures: stock clips, one per beat, picked by the vision model
         flessons = lessons_block(lessons, "footage")
-        vis = {"mode": s.get("visual_mode", "stock"), "style": s.get("visual_style", "cinematic"), "used": "stock"}
-        ranked, weak, camera = {}, [], None
-        if vis["mode"] == "cinematic":
-            ranked, camera, vis = generated_pictures(ask_llm, topic, beats, s, stem, work, flessons, vis)
-            if ranked:
-                vis["used"] = "generated"
-                clock.mark("shot list and keyframes")
-        if not ranked:
-            queries = plan_queries(ask_llm, topic, beats, flessons)
-            searchers = build_searchers(M)
-            if not searchers:
-                raise RuntimeError("no footage source is set up (add a Pixabay key in Setup)")
-            cands = footage.gather(beats, queries, searchers)
-            vision = ask_vision_factory(M)
-            ranked = footage.choose_with_vision(topic, beats, cands, vision, work, flessons, weak_out=weak)
-            if weak:
-                try:
-                    ranked, weak = repair_footage(ask_llm, topic, beats, queries, ranked, weak, searchers, vision, work, flessons)
-                except Exception as err:                         # the repair is a bonus: never lose the video over it
-                    print(f"Footage repair skipped ({type(err).__name__}: {str(err)[:150]})")
-            if weak and vis["mode"] != "stock" and not vis.get("note"):
-                try:
-                    ranked, weak, vis = patch_weak_beats(ask_llm, topic, beats, ranked, weak, s, stem, work, flessons, vis)
-                    vis["used"] = "mixed" if vis.get("generated_beats") else "stock"
-                except Exception as err:
-                    print(f"Generated pictures skipped ({type(err).__name__}: {str(err)[:150]})")
-            camera = camera_for(beats, s, stem)
-            clock.mark("footage search and picks")
+        vis = {"mode": "stock", "used": "stock"}
+        weak = []
+        queries = plan_queries(ask_llm, topic, beats, flessons)
+        searchers = build_searchers(M)
+        if not searchers:
+            raise RuntimeError("no footage source is set up (add a Pixabay key in Setup)")
+        cands = footage.gather(beats, queries, searchers)
+        vision = ask_vision_factory(M)
+        ranked = footage.choose_with_vision(topic, beats, cands, vision, work, flessons, weak_out=weak)
+        if weak:
+            try:
+                ranked, weak = repair_footage(ask_llm, topic, beats, queries, ranked, weak, searchers, vision, work, flessons)
+            except Exception as err:                         # the repair is a bonus: never lose the video over it
+                print(f"Footage repair skipped ({type(err).__name__}: {str(err)[:150]})")
+        camera = camera_for(beats, s, stem)
+        clock.mark("footage search and picks")
         cache = Path(M.config.root_dir) / "storage" / "cache_videos"
         combined, used = footage.compose(beats, ranked, work, cache, camera=camera)
         clock.mark("cutting the clips")
@@ -1470,7 +1377,7 @@ def render_one(M, s):
         "narration": {"engine": voice_qa["engine"], "voice": voice_qa["voice"], "match": voice_qa["mean_match"],
                       "worst": voice_qa["worst_match"], "retried": voice_qa["retried"]} if voice_qa else {"engine": "mpt"},
         "weak_beats": [i + 1 for i in weak],
-        "visuals": vis,                                   # mode, style, provider, cost and borrowed beats
+        "visuals": vis,                                   # stock
         "qa": qa_report,
         "timings": clock.rows,
         "credits": footage.credits_for([c["source"] for c in used]),
@@ -1728,19 +1635,11 @@ def doctor():
         from app.services import voice
         return {"ok": True, "en_US": voice.get_all_azure_voices(["en-US"])}
 
-    def genmedia_check():
-        import genmedia
-        import visuals
-        s = load_settings()
-        return {"ok": visuals.ready(s), "providers": genmedia.status(), "image_providers": genmedia.image_providers(s["image_provider"]),
-                "visual_mode": s["visual_mode"], "spent_30d": genmedia.spent(since=(datetime.now() - timedelta(days=30)).isoformat())}
-
     check("llm", llm_check)
     check("claude_api", claude_api_check)
     check("footage", footage_check)
     check("upload_post", upload_check)
     check("voices", voices_check)
-    check("genmedia", genmedia_check)
     report["claude_cli"] = shutil.which("claude")
     print("DOCTOR_JSON:" + json.dumps(report, ensure_ascii=False))
     return 0
@@ -1758,9 +1657,7 @@ def self_test():
     assert short_kind({}) == "footage"                                   # clipper Shorts and old metas have no mode
     assert {choose_maker(m, "story") for m in SHORT_MAKERS + ("bogus",)} == {"explainer"}
     assert DEFAULTS["short_maker"] == "explainer" and "lf_voice_rate" in DEFAULTS and "lf_music_gain" in DEFAULTS
-    import genmedia
     import lf_voice
-    assert "pollinations" not in genmedia.image_providers("auto") and genmedia.image_providers("pollinations")[0] == "pollinations"
     assert not any("Multilingual" in v[0] for v in lf_voice.VOICE_MAP.values())          # those stall on the free Edge service
     src = "# c\nCalm.mp3 | YouTube Audio Library | calm, soft\nloose.mp3\nnotes.txt | x\ngone.mp3 | YTAL"
     assert approved_tracks(src, ["calm.mp3", "loose.mp3", "notes.txt"]) == ["calm.mp3"]
@@ -1898,10 +1795,6 @@ def self_test():
     import voices
     qa.self_test()
     sound.self_test()
-    import visuals
-    with tempfile.TemporaryDirectory() as t3:
-        print(visuals.self_test(t3))
-    assert set(VISUAL_STYLES) == set(visuals.STYLES), "VISUAL_STYLES must list visuals.STYLES"
     assert [k for _, k in narrate.split_sentences("Your phone isn't dying. It's math! Does heat matter? Yes.\n\nSmall habits, big years.")] \
         == [".", "!", "?", "p", "."]
     assert narrate.clean_spoken("Hello \U0001F48D world [scene: x] (aside) wow — yes") == "Hello world wow, yes"
@@ -2007,14 +1900,19 @@ def self_test():
             assert load_settings() == DEFAULTS
             SETTINGS.write_text('{"buffer": 5, "junk": 1}', encoding="utf-8")
             assert load_settings()["buffer"] == 5 and "junk" not in load_settings()
+            # an old settings file with the removed picture-generator keys loads and re-saves cleanly
+            SETTINGS.write_text('{"visual_mode":"cinematic","lf_backgrounds":"painted","gen_budget_usd":2,"buffer":4}', encoding="utf-8")
+            s2 = load_settings()
+            assert "visual_mode" not in s2 and s2["buffer"] == 4
+            save_settings(s2)
+            assert "lf_backgrounds" not in json.loads(SETTINGS.read_text(encoding="utf-8"))
             try:
                 save_settings({**DEFAULTS, "run_times": ["99:00"]})
                 raise AssertionError("bad time saved")
             except ValueError:
                 pass
             for key, bad in (("motion_level", "wild"), ("look", "neon"), ("accent_color", "red"), ("accent_color", "#12345"),
-                             ("voice_engine", "robot"), ("sfx_level", "loud"), ("visual_mode", "slides"), ("visual_style", "neon"),
-                             ("image_provider", "dalle"), ("gen_budget_usd", -1), ("lf_backgrounds", "3d")):
+                             ("voice_engine", "robot"), ("sfx_level", "loud")):
                 try:
                     save_settings({**DEFAULTS, key: bad})
                     raise AssertionError(f"{key}={bad} saved")

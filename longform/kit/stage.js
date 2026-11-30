@@ -11,7 +11,6 @@
     if (S.art || S.show) g.Art.mount(tl, $('room'), S);   // an explainer: the LLM's drawing (or big type, or a chart) instead of a room
     else {
       $('room').innerHTML = g.Rooms.make(S.room.kind, S.room.tone, pre).svg;
-      if (S.bg) $('room').style.opacity = 0;   // a generated background stands in for the flat room
     }
     const order = [...S.cast].sort((a, b) => a.y - b.y);
     $('chars').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${order.map((c) => g.Rig.svg(`${pre}-${c.id}`, c.look)).join('')}</svg>`;

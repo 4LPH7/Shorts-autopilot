@@ -59,13 +59,6 @@ VOICE_CHOICES = {"edge": ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilin
                             "bf_emma", "bm_george"], "mpt": [],
                  "gemini": [f"{v}" for v in genmedia.GEMINI_VOICES], "elevenlabs": list(genmedia.ELEVEN_VOICES),
                  "minimax": list(genmedia.MINIMAX_VOICES)}
-VISUAL_LABELS = {"cinematic": "Cinematic (generated pictures, one style)", "stock": "Stock footage (clips)",
-                 "hybrid": "Stock footage, generated where no clip fits"}
-STYLE_LABELS = {"cinematic": "Cinematic photoreal", "noir": "Dark noir", "documentary": "Natural documentary",
-                "illustrated": "Editorial illustration"}
-PROVIDER_LABELS = {"auto": "Automatic (any key set up, free service last)", "muapi": "MuAPI", "gemini": "Gemini",
-                   "pollinations": "Pollinations (free, one picture every 45 s)"}
-LF_BG_LABELS = {"painted": "Painted backgrounds", "photo": "Photo backgrounds", "off": "Flat vector rooms"}
 MAKER_LABELS = {"explainer": "Animated explainer Shorts", "story": "Animated story Shorts", "footage": "Footage Shorts (stock clips)",
                 "alternate": "Alternate story and footage"}
 UPLOAD_STEPS = (
@@ -1463,8 +1456,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
                                                "music_volume", "clean_after_days", "privacy", "voice_rate",
                                                "music_mode", "music_track", "quota_reset_day", "meter_used", "upload_mode",
                                                "motion_level", "look", "accent_color", "voice_engine", "sfx_level",
-                                               "visual_mode", "visual_style", "image_provider", "gen_budget_usd",
-                                               "lf_backgrounds", "voice_style", "short_maker")}
+                                               "voice_style", "short_maker")}
         self.master_var = tk.BooleanVar(value=True)
         scroll = self.settings_scroll = ctk.CTkScrollableFrame(p, fg_color="transparent", scrollbar_button_color=C["border"])
         scroll.pack(fill="both", expand=True)
@@ -1526,20 +1518,6 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
               "How a Gemini voice reads, in plain words (low and deliberate, bright and quick...).")
         button(f, "Audition voices", lambda: self.start_run(["--audition"], "Voice audition"), "secondary",
                width=200).grid(row=10, column=1, sticky="w", pady=(10, 0))
-
-        box, inner, _ = self.section(left, "Pictures")
-        box.pack(fill="x", pady=(0, 12))
-        f = form(inner, 230)
-        field(f, 0, "Visuals", option(f, self.sv["visual_mode"], list(VISUAL_LABELS.values()), 300),
-              "Generated pictures in one consistent style (needs a MuAPI or Gemini key in Setup), stock clips, or both.")
-        field(f, 1, "Style", option(f, self.sv["visual_style"], list(STYLE_LABELS.values()), 300),
-              "The look every generated picture shares.")
-        field(f, 2, "Image provider", option(f, self.sv["image_provider"], list(PROVIDER_LABELS.values()), 300),
-              "Where pictures are made. Automatic uses the keys you have; the free service is slow and soft.")
-        field(f, 3, "Budget per video", entry(f, self.sv["gen_budget_usd"], 120),
-              "Dollars of generated media at most per video (a picture costs about a cent).")
-        field(f, 4, "Long film rooms", option(f, self.sv["lf_backgrounds"], list(LF_BG_LABELS.values()), 300),
-              "Generated backgrounds behind the characters of a long film, or the flat vector rooms.")
 
         box, inner, _ = self.section(left, "Look and motion")
         box.pack(fill="x")
@@ -1607,11 +1585,6 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.sv["motion_level"].set(MOTION_LABELS[s["motion_level"]])
         self.sv["look"].set(LOOK_LABELS[s["look"]])
         self.sv["accent_color"].set(s["accent_color"])
-        self.sv["visual_mode"].set(VISUAL_LABELS[s["visual_mode"]])
-        self.sv["visual_style"].set(STYLE_LABELS[s["visual_style"]])
-        self.sv["image_provider"].set(PROVIDER_LABELS[s["image_provider"]])
-        self.sv["gen_budget_usd"].set(str(s["gen_budget_usd"]))
-        self.sv["lf_backgrounds"].set(LF_BG_LABELS[s["lf_backgrounds"]])
         self.sv["short_maker"].set(MAKER_LABELS.get(s["short_maker"], MAKER_LABELS["footage"]))
         self.sv["voice_style"].set(s["voice_style"])
         self.sv["meter_used"].set(str(s["meter_used"]))
@@ -1637,14 +1610,9 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         new["motion_level"] = {v: k for k, v in MOTION_LABELS.items()}.get(self.sv["motion_level"].get(), "subtle")
         new["look"] = {v: k for k, v in LOOK_LABELS.items()}.get(self.sv["look"].get(), "clean")
         new["accent_color"] = self.sv["accent_color"].get().strip()
-        new["visual_mode"] = {v: k for k, v in VISUAL_LABELS.items()}.get(self.sv["visual_mode"].get(), "cinematic")
-        new["visual_style"] = {v: k for k, v in STYLE_LABELS.items()}.get(self.sv["visual_style"].get(), "cinematic")
-        new["image_provider"] = {v: k for k, v in PROVIDER_LABELS.items()}.get(self.sv["image_provider"].get(), "auto")
-        new["gen_budget_usd"] = self.sv["gen_budget_usd"].get().strip()
-        new["lf_backgrounds"] = {v: k for k, v in LF_BG_LABELS.items()}.get(self.sv["lf_backgrounds"].get(), "painted")
         new["voice_style"] = self.sv["voice_style"].get().strip()
         new["short_maker"] = {v: k for k, v in MAKER_LABELS.items()}.get(self.sv["short_maker"].get(), "footage")
-        new["image_model"], new["voice_model"] = old["image_model"], old["voice_model"]     # settings.json only
+        new["voice_model"] = old["voice_model"]     # settings.json only
         new["meter_used"] = self.sv["meter_used"].get().strip()
         new["meter_date"] = old["meter_date"]
         try:
@@ -1775,13 +1743,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         button(f, "Save", self.save_coverr, "secondary").pack(side="left", padx=8)
         button(f, "Request a key", lambda: webbrowser.open("https://api.coverr.co/docs/"), "ghost").pack(side="left")
 
-        cell = row("genmedia", "Pictures and voices")
-        f = line(cell)
-        self.muapi_key = tk.StringVar()
-        label(f, "MuAPI key ", 12, C["muted"], width=96).pack(side="left")
-        entry(f, self.muapi_key, 220, show="*").pack(side="left")
-        button(f, "Save", self.save_muapi, "secondary").pack(side="left", padx=8)
-        button(f, "Get a key", lambda: webbrowser.open("https://muapi.ai/dashboard"), "ghost").pack(side="left")
+        cell = row("genmedia", "Voices")
         f = line(cell)
         self.gemini_key = tk.StringVar()
         label(f, "Gemini key ", 12, C["muted"], width=96).pack(side="left")
@@ -1861,15 +1823,10 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         try:
             genmedia._CONFIG.clear()
             gm = genmedia.status()
-            s_now = eng.load_settings()
-            paid = [p for p in ("muapi", "gemini") if gm.get(p) == "key set"]
-            d = self.doctor.get("genmedia") or {}
-            self.set_row("genmedia", bool(paid) if s_now["visual_mode"] != "stock" else None,
-                         (f"Keys: {', '.join(paid)}." if paid else "No MuAPI or Gemini key: generated pictures use the free "
-                          "service (one every 45 s, softer). ")
-                         + f" Visuals: {VISUAL_LABELS[s_now['visual_mode']]}."
-                         + (f" Spent in 30 days: ${d.get('spent_30d', 0):.2f}." if d else "")
-                         + " MuAPI needs credits on its dashboard; Gemini pictures need billing on the key, its voices don't.")
+            keyed = [p for p in ("gemini", "elevenlabs", "minimax") if gm.get(p) == "key set"]
+            self.set_row("genmedia", True if keyed else None,
+                         (f"Premium voice keys: {', '.join(keyed)}." if keyed else "No premium voice key: the free Edge and Kokoro "
+                          "voices are used.") + " Optional: Gemini voices work on the free tier (10 requests a day).")
         except Exception as err:
             self.set_row("genmedia", False, f"Couldn't check: {err}")
         claude = shutil.which("claude")
@@ -1971,17 +1928,6 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.set_status("Coverr key saved. Its videos are searched along with Pixabay's.")
         self.refresh_setup()
 
-    def save_muapi(self):
-        key = self.muapi_key.get().strip()
-        if not key or not self.confirm_config_write():
-            return
-        write_mpt_config({"muapi_api_key": key})
-        self.muapi_key.set("")
-        genmedia._CONFIG.clear()
-        self.doctor.pop("genmedia", None)
-        self.set_status("MuAPI key saved. Generated pictures use it first (about a cent a picture).")
-        self.refresh_setup()
-
     def save_gemini(self):
         key = self.gemini_key.get().strip()
         if not key or not self.confirm_config_write():
@@ -1990,7 +1936,7 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         self.gemini_key.set("")
         genmedia._CONFIG.clear()
         self.doctor.pop("genmedia", None)
-        self.set_status("Gemini key saved: Gemini voices work on the free tier; its pictures need billing on the key.")
+        self.set_status("Gemini key saved: Gemini voices work on the free tier.")
         self.refresh_setup()
 
     def save_upload(self):

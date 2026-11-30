@@ -2,7 +2,6 @@
 #root .shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }     /* the whole picture: seams move this, cards and captions stay put */
 #root .cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 #root .layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-#root .bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
 #root .layer svg { position: absolute; left: 0; top: 0; }
 #root .cards { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 10; }
 #root .capbox { position: absolute; left: 0; bottom: 110px; width: 1920px; height: 0; z-index: 20; }

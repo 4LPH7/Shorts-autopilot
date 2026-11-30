@@ -188,48 +188,6 @@ def voice_film(film, rate=1.0, engine=None):
                 message=f"{len(lines)} lines spoken ({engine})" + (f"; {len(weak)} to listen to: {', '.join(w['id'] for w in weak[:6])}" if weak else ""))
 
 
-def room_backgrounds(film, sp, proj):
-    """A generated backdrop per room and time of day (kept in film.dir/bg/, so a rebuild costs nothing), copied into the
-    project: {scene id: asset path}. Off when Settings say so or no paid image provider is set up: the free service
-    (Pollinations) ignores the style (photo-real behind a flat cartoon cast), sends small pictures and stamps its logo in
-    a corner, so on it the films keep their drawn rooms. Scenes where someone starts sitting or lying keep the flat room
-    (its furniture is where the cast is placed). A picture that fails leaves that scene's flat room, never stops the build."""
-    import daily_shorts as e
-    import genmedia
-    import visuals
-    s = e.load_settings()
-    style = s.get("lf_backgrounds", "off")
-    providers = [p for p in genmedia.image_providers(s.get("image_provider", "auto")) if p != "pollinations"]
-    if style == "off":
-        return {}
-    if not providers:
-        film.say("generated rooms need a paid picture service (MuAPI credits or Gemini billing): the drawn rooms stay")
-        return {}
-    budget = genmedia.Budget(float(s.get("gen_budget_usd", 1.0)) * 3, film.id)      # a film is worth a few Shorts
-    folder = film.dir / "bg"
-    folder.mkdir(exist_ok=True)
-    out, skip = {}, set()
-    for sc_ in sp["scenes"]:
-        if any(v in ("sit", "lie") for v in (sc_.get("start") or {}).values()):
-            continue
-        key = f"{sc_['room']}-{sc_['tone']}-{style}"
-        # cached under the provider that made it, so a picture from the free service (older films) is never reused
-        dest = next((p for p in (folder / f"{key}-{q}.png" for q in providers) if p.exists()), None)
-        if dest is None:
-            try:
-                film.say(f"background: {sc_['room']} at {sc_['tone']}")
-                made, provider, _ = genmedia.image(visuals.room_prompt(sc_["room"], sc_["tone"], style), folder / f"{key}.part.png",
-                                                   providers, s.get("image_model", ""), "16:9", budget, key, film.say, skip)
-                dest = made.replace(folder / f"{key}-{provider}.png")
-            except Exception as err:                                   # noqa: BLE001
-                film.say(f"background {key} skipped: {str(err)[:120]}")
-                continue
-        (proj / "assets" / "bg").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(dest, proj / "assets" / "bg" / dest.name)
-        out[sc_["id"]] = f"assets/bg/{dest.name}"
-    return out
-
-
 def build_film(film):
     sp = lf_plan.apply_style(sc.load(film.screenplay), film.meta.get("style", "cartoon"))
     timings = {x["id"]: x for x in json.loads((film.dir / "voice" / "lines.json").read_text(encoding="utf-8"))}
@@ -247,14 +205,13 @@ def build_film(film):
         film.update(stage="screenplay", rate_fix=fix, rate_tries=int(film.meta.get("rate_tries", 0)) + 1, error="",
                     message=f"{total:.0f} s: speaking it again at {fix:.3f}x to land the length")
         return
-    bgs = room_backgrounds(film, sp, proj)
-    scenes = lf_plan.plan(sp, timings, gap, bgs)
+    scenes = lf_plan.plan(sp, timings, gap)
     total = lf_build.write_project(proj, scenes)
     film.plan.write_text(json.dumps(scenes), encoding="utf-8")
     lint_project(film)
     film.say("making the storyboard sheet", 0.6)
     sheet = storyboard(film, scenes)
-    film.update(stage="built", seconds=round(total, 1), progress=1.0, error="", gap=round(gap, 2), backgrounds=len(bgs),
+    film.update(stage="built", seconds=round(total, 1), progress=1.0, error="", gap=round(gap, 2),
                 storyboard=bool(sheet),
                 plan_checks=lf_finish.check_plan(scenes, sp),
                 message=f"project built: {len(scenes)} scenes, {int(total // 60)}:{int(total % 60):02d}")

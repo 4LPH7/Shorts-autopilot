@@ -129,7 +129,7 @@ def captions(beat, tm, t, who_label, color, most=16, chars=90):
     return out
 
 
-def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
+def plan_scene(sp, s, timings, gap=GAP, tall=False):
     """One scene. tall: a vertical Short (1080x1920): the cast close together, no bed, no chapter card, the first line at
     once, quicker shots, short captions, and only the cards that fit a narrow frame."""
     cast = {c["id"]: c for c in sp["cast"]}
@@ -201,7 +201,7 @@ def plan_scene(sp, s, timings, gap=GAP, bg=None, tall=False):
                 times = sorted(times + [c["t"]])
     dur = max(3.0, t + TAIL - gap)
     return {"id": s["id"], "dur": round(dur, 3), "room": {"kind": s["room"], "tone": s["tone"]}, "events": ev, "caps": caps, "lines": lines,
-            **({"bg": bg} if bg else {}), **({"frame": SHORT_FRAME} if tall else {}),
+            **({"frame": SHORT_FRAME} if tall else {}),
             "cast": [placed(c, cast[c]["look"], start_x[c], FLOOR_Y + (i % 3) * 8, starts.get(c, "stand"), bed) for i, c in enumerate(s["cast"])]}
 
 
@@ -238,11 +238,11 @@ def moves(act, who, t, xs, posture, bed, floor=WIDE):
     return out
 
 
-def plan(sp, timings, gap=GAP, bgs=None, tall=False):
+def plan(sp, timings, gap=GAP, tall=False):
     """All scenes, with the cuts between them: fade through black into a chapter (and at both ends of the film), a wipe
-    when the location changes, a straight cut otherwise. bgs: {scene id: asset path} of generated backgrounds that replace the flat vector room. tall: a vertical Short, which
+    when the location changes, a straight cut otherwise. tall: a vertical Short, which
     opens on its first frame (no fade in: the hook has two seconds)."""
-    scenes = [plan_scene(sp, s, timings, gap, (bgs or {}).get(s["id"]), tall) for s in sp["scenes"]]
+    scenes = [plan_scene(sp, s, timings, gap, tall) for s in sp["scenes"]]
     for i, sc_ in enumerate(scenes):
         sc_["n"] = i                                           # the kit varies tilt, side and camera move by scene number
         sc_["cover_in"] = ("cut" if tall else "fade") if i == 0 else sc_.get("cover_in", "cut")

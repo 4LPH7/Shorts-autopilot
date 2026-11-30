@@ -4,8 +4,7 @@ animates it) mounted by a root index.html. Pure file generation, no rendering: l
 A scene description S (what longform.py computes from the screenplay and the voice timings):
     id, dur, cover ("cut" | "fade" | "wipe"), room {kind, tone}, cast [{id, look, x, y, face, start, mood}],
     events [{do, t, ...}], caps [{t, d, text, who, color}],
-    art, focus, world (an explainer: its drawing, where the camera pushes in, the drawing's size),
-    bg (optional: a generated background picture that stands in for the flat vector room, moved by the camera)."""
+    art, focus, world (an explainer: its drawing, where the camera pushes in, the drawing's size)."""
 
 import json
 import shutil
@@ -38,13 +37,12 @@ def scene_html(S):
     fw, fh = frame(S)
     tall = fh > fw
     css = (KIT / "base.css").read_text(encoding="utf-8") + ((KIT / "short.css").read_text(encoding="utf-8") if tall else "")
-    bg = f'<img id="{pre}-bg" class="bg" src="{S["bg"]}" alt="">' if S.get("bg") else ""
     # an explainer's drawing is made at the frame's own size (S.world), so the camera's world is that size too
     size = f' style="width:{S["world"][0]}px;height:{S["world"][1]}px"' if S.get("world") else ""
     return f"""<template>
   <style>{css}</style>
   <div id="root" data-composition-id="{pre}" data-width="{fw}" data-height="{fh}">
-    <div id="{pre}-shot" class="shot"><div id="{pre}-cam" class="cam"{size}>{bg}<div id="{pre}-room" class="layer"{size}></div><div id="{pre}-chars" class="layer"{size}></div></div></div>
+    <div id="{pre}-shot" class="shot"><div id="{pre}-cam" class="cam"{size}><div id="{pre}-room" class="layer"{size}></div><div id="{pre}-chars" class="layer"{size}></div></div></div>
     <div id="{pre}-cards" class="cards"{' data-v="1"' if tall else ''}></div>
     <div id="{pre}-cap" class="capbox"></div>
     <div id="{pre}-cover" class="cover" style="opacity:0"></div>

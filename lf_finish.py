@@ -79,9 +79,7 @@ def manifest(sp, scenes, music, meta):
             "script": "written by the LLM set in MoneyPrinterTurbo (Claude by default); a person approves it",
             "voices": {label[k]: voice_name(v, meta.get("voice_engine", "edge")) for k, v in voice_of.items()},
             "picture": "drawn in code and rendered with HyperFrames" + (f" in {int(meta['render_seconds'] // 60)} min" if meta.get("render_seconds") else "")
-                       + "; no stock footage, no real people"
-                       + ("; generated background pictures behind the cast in " + ", ".join(s["id"] for s in scenes if s.get("bg"))
-                          if any(s.get("bg") for s in scenes) else ""),
+                       + "; no stock footage, no real people",
             "sound_effects": "synthesised from noise and sine waves; nothing downloaded",
             "music": [{"file": n, "source": s} for n, s in music],
             "claims": [{"scene": sid, "claim": c, "check": chk} for sid, _, c, chk in
