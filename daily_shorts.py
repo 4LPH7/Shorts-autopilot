@@ -690,7 +690,7 @@ def recent_openings(n=5):
     for folder in (REVIEW, APPROVED, POSTED, CHECK):
         for stem in stems(folder):
             meta = load_meta(folder, stem)
-            rows.append((meta.get("rendered", ""), sc.opening(str(meta.get("script", "")).removeprefix("Narrator: "))))
+            rows.append((meta.get("rendered", ""), sc.opening(re.sub(r"(?m)^Narrator:\s*", "", str(meta.get("script", ""))))))
     return [o for _, o in sorted(rows, reverse=True)[:n] if o]
 
 
@@ -2081,9 +2081,9 @@ def self_test():
             (REVIEW / "r1.json").write_text('{"music": "x.mp3", "rendered": "2026-10-01T10:00:00"}', encoding="utf-8")
             (REVIEW / "r2.mp4").write_bytes(b"x")
             (REVIEW / "r2.json").write_text(json.dumps({"music": "y.mp3", "rendered": "2026-10-02T10:00:00",
-                                                        "script": "Narrator: Milk sits at the back on purpose.\nNarrator: x"}), encoding="utf-8")
+                                                        "script": "Narrator: Milk sits.\nNarrator: At the back on purpose."}), encoding="utf-8")
             assert recent_tracks(2) == ["y.mp3", "x.mp3"] and recent_tracks(1) == ["y.mp3"]
-            assert recent_openings() == ["milk sits at the back"], recent_openings()
+            assert recent_openings() == ["milk sits at the back"], recent_openings()      # every "Narrator:" label dropped
 
             # lock is exclusive while held, free afterwards
             with RunLock():
