@@ -1562,6 +1562,35 @@ def load_mpt():
                            utils=utils, upload_post=upload_post)
 
 
+def make_short(M, s, record):
+    """Render one Short with the chosen maker into record; an AI Short that cannot be made becomes a stock Short."""
+    record["maker"] = s["short_maker"]
+    try:
+        if record["maker"] == "ai":                     # Claude writes and draws it; a stock Short if it cannot be made
+            ok = False
+            try:
+                import explainer
+                job = WORK / "explainer_job.json"
+                job.parent.mkdir(exist_ok=True)
+                job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
+                                           "look": s["short_look"]}), encoding="utf-8")
+                before = set(stems(REVIEW))
+                ok = explainer.main([str(job)]) == 0
+                if ok:
+                    record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
+            except Exception as err:
+                print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
+            if not ok:
+                record["errors"].append("the AI Short stopped; a stock Short was made instead")
+                record["maker"] = "stock"
+                record["rendered"] = render_one(M, s).name
+        else:
+            record["rendered"] = render_one(M, s).name
+    except Exception as e:
+        record["errors"].append(f"render failed: {type(e).__name__}: {e}")
+        print(f"RENDER FAILED: {type(e).__name__}: {e}")
+
+
 def run(mode):
     """mode: "run" (scheduled), "dry" or "render"."""
     s = load_settings()
@@ -1597,31 +1626,7 @@ def run(mode):
                 record["errors"].append(f"upload {status}: {error}")
 
     if mode == "render" or waiting < int(s["buffer"]):
-        record["maker"] = maker
-        try:
-            if maker == "ai":                           # Claude writes and draws it; a stock Short if it cannot be made
-                ok = False
-                try:
-                    import explainer
-                    job = WORK / "explainer_job.json"
-                    job.parent.mkdir(exist_ok=True)
-                    job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
-                                               "look": s["short_look"]}), encoding="utf-8")
-                    before = set(stems(REVIEW))
-                    ok = explainer.main([str(job)]) == 0
-                    if ok:
-                        record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
-                except Exception as err:
-                    print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
-                if not ok:
-                    record["errors"].append("the AI Short stopped; a stock Short was made instead")
-                    record["maker"] = "stock"
-                    record["rendered"] = render_one(M, s).name
-            else:
-                record["rendered"] = render_one(M, s).name
-        except Exception as e:
-            record["errors"].append(f"render failed: {type(e).__name__}: {e}")
-            print(f"RENDER FAILED: {type(e).__name__}: {e}")
+        make_short(M, s, record)
 
     days = int(s["clean_after_days"])
     if days:
@@ -2154,6 +2159,23 @@ def self_test():
             mark_manual_uploaded("m1")
             assert not (APPROVED / "m1.mp4").exists() and (POSTED / "m1.mp4").exists()
             assert load_ledger()[-1]["manual"] is True and used_this_month(load_ledger(), datetime.now()) == 0
+            # the Short maker switch: stock never asks the explainer; an AI Short that fails becomes a stock Short
+            calls, real_render, real_explainer = [], render_one, sys.modules.get("explainer")
+            globals()["render_one"] = lambda M, s: calls.append("stock") or Path("s1.mp4")
+            sys.modules["explainer"] = NS(main=lambda argv: calls.append("ai") or 1)
+            try:
+                for maker, want, made in (("stock", ["stock"], "stock"), ("ai", ["ai", "stock"], "stock")):
+                    calls.clear()
+                    rec = {"errors": []}
+                    make_short(None, {**DEFAULTS, "short_maker": maker}, rec)
+                    assert calls == want and rec["maker"] == made and rec["rendered"] == "s1.mp4", (maker, calls, rec)
+                    assert bool(rec["errors"]) == (maker == "ai"), rec
+            finally:
+                globals()["render_one"] = real_render
+                if real_explainer is None:
+                    sys.modules.pop("explainer", None)
+                else:
+                    sys.modules["explainer"] = real_explainer
         finally:
             QUOTA.update(reset_day=1, meter_used=0, meter_date=None)
             set_base(HERE)

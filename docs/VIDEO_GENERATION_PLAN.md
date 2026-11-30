@@ -124,18 +124,18 @@ Require approval of script and storyboard before paid or slow media generation. 
 
 ### 3. A distinctive visual identity
 
-Start with three user-selectable modes:
+Start with two user-selectable modes:
 
 1. **Stock documentary:** current Pixabay/Coverr/local library flow, with better scene-to-script matching.
 2. **Editorial motion:** HyperFrames templates for kinetic typography, simple diagrams, source cards, timelines, and highlight overlays over real footage.
 
-Create a small set of coherent styles rather than hundreds of loosely different presets. For this niche, start with an editorial collage/motion-graphics style that can show real examples and precise text. Use generated footage as illustration, not evidence, and label it where viewers could mistake it for documentary footage.
+Create a small set of coherent styles rather than hundreds of loosely different presets. For this niche, start with an editorial collage/motion-graphics style that can show real examples and precise text.
 
 ### 4. Resumable jobs and honest cost controls
 
 Record a versioned episode manifest and save each finished stage atomically. Cache voice, aligned captions, selected clips, and renders by input/settings hash. A failed job should resume from its last valid artifact rather than repeat paid calls.
 
-Keep provider credentials in the existing settings/config system, never in episode manifests. Hosted video generation stays disabled by default. Before a paid call, show provider, clip count, estimated cost, and a per-video spending cap; allow cancel and fall back to current stock footage.
+Keep provider credentials in the existing settings/config system, never in episode manifests.
 
 ### 5. Reviewable quality checks
 

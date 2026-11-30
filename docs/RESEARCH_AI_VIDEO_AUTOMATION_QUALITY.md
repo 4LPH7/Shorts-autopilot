@@ -74,14 +74,14 @@ The relevant repositories above publish their own instructions and claims. Their
 ### Phase 1 - Improve creative direction without adding dependencies
 
 - Add a brief/storyboard stage before the existing generation steps: audience question, evidence/claims, three story angles, chosen message, narrated beats, and visual intent per beat.
-- Require a human review of the script and beat plan before expensive or long-running media generation. Store source links and asset/license metadata in the project manifest.
+- Require a human review of the script and beat plan before expensive or long-running rendering. Store source links and asset/license metadata in the project manifest.
 - Use the existing voice audition and alignment flow. Add a same-paragraph comparison and the option to record a human narration track; choose the voice and cadence by listening.
 
 ### Phase 2 - Upgrade shot planning and visual continuity
 
 - Extend the scene plan with style ID, reference frame, visual action, camera movement, caption-safe region, and clip provenance.
 - Render a storyboard/contact sheet or low-cost still preview before full render. Reject generic or mismatched footage and repeated visual filler at this step.
-- Keep titles, captions, labels, diagrams, and data in deterministic HyperFrames/FFmpeg layers. Use generative video only for selected atmospheric or action cutaways.
+- Keep titles, captions, labels, diagrams, and data in deterministic HyperFrames/FFmpeg layers.
 
 ### Phase 3 - Strengthen review and fix-the-defect iteration
 
@@ -89,7 +89,7 @@ The relevant repositories above publish their own instructions and claims. Their
 - Watch/listen to the full encode. When a defect is found, identify its stage (script, voice, media, timing, mix, render) and rerun only that stage.
 - Keep the approval gate. Add automated source, asset, duration, caption, and audio results to the review page so the human sees the remaining decisions.
 
-### Phase 5 - Evaluate the audience response
+### Phase 4 - Evaluate the audience response
 
 - Compare Shorts and long-form within their own format and against the channel's own baseline. Use audience data as feedback about the topic, packaging, opening, and pacing, not as a command to exaggerate claims.
 - Keep a method only when it improves judged story/voice/visual fit or reduces editing work without harming the other dimensions.
