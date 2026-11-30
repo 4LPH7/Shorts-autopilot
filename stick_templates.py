@@ -573,9 +573,9 @@ def _visual(c, i, b):
         L = c.L["icons"]
         x0, y0 = W / 2 - (L["cols"] - 1) * L["gap"] / 2, H * L["y"] - L["gap"] / 2
         pts = [[round(x0 + (k % L["cols"]) * L["gap"]), round(y0 + (k // L["cols"]) * L["gap"])] for k in range(10)]
-        c.decl.append(f'const ic = {j(pts)}.map(([x, y]) => sc.prop({j(sl["prop"])}, {{ x, y, size: {L["size"]}, color: "{MUTED}" }}));')
+        c.decl.append(f'const ic = {j(pts)}.map(([x, y]) => sc.prop({j(sl["prop"])}, {{ x, y, size: {L["size"]} }}));')
         c.at(b["reveal"], f'ic.forEach((p, k) => p.pop({n2(b["reveal"])} + 0.05 * k, 0.4, {{ ease: "back.out(1.4)" }}));', 0.9)
-        c.at(b["mark"], f'ic.slice({sl["k"]}).forEach(p => p.tint("{MUTED}", {n2(b["mark"])}, 0.3)); '      # the k stay lit, the rest go grey
+        c.at(b["mark"], f'ic.slice({sl["k"]}).forEach(p => p.tint("{MUTED}", {n2(b["mark"])}, 0.3, "stroke")); '   # the k stay ink, the rest go grey
                         f'ic.slice(0, {sl["k"]}).forEach((p, k) => p.pulse({n2(b["mark"])} + 0.06 * k, 1.15, 0.36));', 0.4 + 0.06 * sl["k"])
         for x, y in pts:
             c.boxes.append((x - L["size"] / 2, y - L["size"] / 2, x + L["size"] / 2, y + L["size"] / 2))
@@ -795,7 +795,7 @@ def _fill(c, limit):
                 used.add("ul")
                 c.at(t, f'hd.circle({c.bracket}, {n2(t)}, {j(c.s["accent"])});', 0.5)
                 break
-            if kind == "camera" and c.s["template"] in CAM_TEMPLATES and _focus(c, t, 1.08, 0.7, "sine.inOut", back=1.0):
+            if kind == "camera" and c.s["template"] in CAM_TEMPLATES and _focus(c, t, 1.08, 0.7, "expo.inOut", back=1.0):
                 break
             if kind == "pulse" and c.things:
                 nm = c.things[k % len(c.things)][0]
@@ -824,7 +824,7 @@ def _build(s, fmt, i, n, ctx):
     tr = 0.1 if s["template"] == "hook" else max(0.2, b["reveal"] - 0.2)
     if s["template"] == "payoff":
         tr = max(0.2, b["action"] - 0.2)
-    if s["template"] in CAM_TEMPLATES and _focus(c, tr, 1.12, 0.8, "power2.inOut"):
+    if s["template"] in CAM_TEMPLATES and _focus(c, tr, 1.12, 0.8, "expo.inOut"):
         tz = round(max(tr + 1.6, min(tr + 2.4, c.dur - SEAM_D - 0.7)), 2)
         if not c.camera(tz, f"sc.camera.reset({n2(tz)}, 0.6);", 0.6):
             c.at(round(c.dur - SEAM_D - 0.7, 2), f"sc.camera.reset({n2(c.dur - SEAM_D - 0.7)}, 0.6);", 0.6)
