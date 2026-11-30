@@ -539,7 +539,8 @@ def lessons_block(lessons, area):
     rules = (lessons or {}).get(area) or []
     if not rules:
         return ""
-    return ("Lessons from videos the channel owner rejected. Follow them strictly:\n"
+    return ("Rules, not content (from videos the channel owner rejected; never copy their wording or objects into the script). "
+            "Follow them strictly:\n"
             + "\n".join(f"- {r}" for r in rules))
 
 
@@ -579,7 +580,8 @@ def build_lessons(ask_llm):
         'keys "topic" (choosing topics), "script" (writing the voiceover) and "footage" (picking stock '
         "video clips). Each key holds at most 8 short, specific, imperative rules (under 25 words each). "
         "Merge duplicates; when notes conflict, prefer the newest (listed last). Omit anything that "
-        "isn't actionable for that key.")
+        "isn't actionable for that key. Write rules only: never name example objects, products or topics, "
+        "or later videos copy them as content.")
     try:
         rules = parse_lessons(ask_llm(prompt))
     except Exception as e:   # includes bad JSON and LLM errors
@@ -1589,23 +1591,31 @@ def make_short(M, s, record):
     try:
         if record["maker"] == "ai":                     # Claude writes and draws it; a stock Short if it cannot be made
             ok = False
-            try:
-                if s["short_look"] == "stickman":               # stick figures drawn in code by Stickman Kino
-                    import stickman
-                    record["rendered"], _ = stickman.make({"niche": s["niche"], "seconds": 40}, lambda prompt: ask(M.llm, prompt))
-                    ok = True
-                else:
+            if s["short_look"] == "stickman":                   # stick figures drawn in code by Stickman Kino; a fresh plan once more
+                import stickman
+                job = {"niche": s["niche"], "seconds": 40, "speed": s["voice_rate"]}
+                for attempt in range(2):
+                    try:
+                        record["rendered"], _ = stickman.make(job, lambda prompt: ask(M.llm, prompt))
+                        ok = True
+                        break
+                    except Exception as err:
+                        record["errors"].append(f"stickman{' retry' if attempt else ''}: {type(err).__name__}: {err}")
+                        print(f"STICKMAN SHORT FAILED: {type(err).__name__}: {err}")
+            if not ok:                                          # the explainer (cosmic look when stickman failed)
+                try:
                     import explainer
                     job = WORK / "explainer_job.json"
                     job.parent.mkdir(exist_ok=True)
                     job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
-                                               "look": s["short_look"]}), encoding="utf-8")
+                                               "look": "cosmic" if s["short_look"] == "stickman" else s["short_look"]}), encoding="utf-8")
                     before = set(stems(REVIEW))
                     ok = explainer.main([str(job)]) == 0
                     if ok:
                         record["rendered"] = next(iter(set(stems(REVIEW)) - before), None)
-            except Exception as err:
-                print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
+                except Exception as err:
+                    record["errors"].append(f"explainer: {type(err).__name__}: {err}")
+                    print(f"AI SHORT FAILED: {type(err).__name__}: {err}")
             if not ok:
                 record["errors"].append("the AI Short stopped; a stock Short was made instead")
                 record["maker"] = "stock"

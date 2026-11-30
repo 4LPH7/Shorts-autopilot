@@ -14,6 +14,7 @@ import json
 import math
 import re
 import sys
+import zlib
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -59,11 +60,37 @@ JSON rules: valid JSON only, no line breaks inside strings.
 Reply with ONLY this JSON: [{{"niche":"...","sub_niche":"...","why":"...","topics":["..."]}}]"""
 
 
-def topics_prompt(niche, used=()):
+def topics_prompt(niche, used=(), style_line=""):
     return (f"Give 8 topics for faceless animated explainer videos (flat vector drawings, a narrator) in this niche: {niche or 'the psychology of persuasion and marketing: stores, ads, pricing and apps'}. "
             "Each a curiosity title under 10 words built on well-documented facts, safe for all ages, easy to show with simple drawings "
             "(generic drawn people and invented products, no real people, brands or logos), "
-            f"not these: {list(used)[-40:]}. Reply with only a JSON array of strings.")
+            f"not these: {list(used)[-40:]}. {style_line + '. ' if style_line else ''}Reply with only a JSON array of strings.")
+
+
+STOP = set("a an the of to in on for and or but is are was were be how why what when who which that this these those it its "
+           "your you we they their our my his her with by from at as into about than then so do does did not no".split())
+SAME = {"sold": "sell", "sells": "sell", "selling": "sell", "bought": "buy", "buys": "buy", "buying": "buy", "exhausted": "tired",
+        "sleepy": "tired", "weary": "tired", "moms": "parent", "dads": "parent", "mothers": "parent", "fathers": "parent",
+        "shoppers": "shopper", "customers": "shopper", "buyers": "shopper", "consumers": "shopper"}
+
+
+def _content(topic):
+    words = re.sub(r"[^a-z0-9 ]", " ", str(topic).lower()).split()
+    out = set()
+    for w in words:
+        if w in STOP:
+            continue
+        w = SAME.get(w, w)
+        out.add(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+    return out
+
+
+def topic_overlap(a, b):
+    """How much two topics share: content words (stop words out, light stemming, a few synonyms) over the shorter topic's
+    count. Plain Jaccard missed 'baby monitors sell peace to tired parents' against a longer used title about a mattress
+    company selling peace of mind to exhausted parents (0.4); this scores it 0.57."""
+    x, y = _content(a), _content(b)
+    return len(x & y) / (min(len(x), len(y)) or 1)
 
 
 def scene_count(seconds, fmt):
@@ -78,6 +105,11 @@ def word_range(seconds, fmt):
     return int(want * 0.75), int(want * 1.25)
 
 
+HOOKS = ("a concrete-object paradox (an everyday object doing the opposite of what it seems)", "a number shock (one real, surprising number)",
+         "a before/after (the same thing, two states, one change)", "a wrong common belief stated plainly, then contradicted by the next line",
+         "a hidden-object reveal (the thing in plain sight that is doing the work)")
+
+
 def script_prompt(topic, seconds, fmt, lessons="", avoid=()):
     lo, hi = word_range(seconds, fmt)
     cues = sc.SHORT_CUES if fmt == "short" else sc.CUES
@@ -87,12 +119,13 @@ def script_prompt(topic, seconds, fmt, lessons="", avoid=()):
              '{"kind":"chart","title":"...","values":[3,5,9],"labels":["a","b","c"]}') if fmt == "long" else ""
     hashtags = '"hashtags":["..."],' if fmt == "short" else ""
     # the script formula of 20 of 20 reference Shorts (claude-animated-shorts STYLE_BIBLE.md); "line" joins rule 9 when that show exists
-    tall = """
+    arch = HOOKS[(zlib.crc32(str(topic).encode("utf-8")) + len(avoid)) % len(HOOKS)]     # varies by topic and by recent Shorts
+    tall = f"""
 - A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail; the first scene's picture already shows the strange thing, moving.
-1. Sentence 1 is the hook: a paradox stated as fact, 6-10 words, no question, no setup, no "Did you know", "Imagine" or "Today".
+1. Sentence 1 is the hook, built as {arch}: 6-10 words, no question, no setup, no "Did you know", "Imagine" or "Today".
 2. Then 1-2 lines of concrete setting in present tense: a named everyday person, a time, a price or a number.
-3. Escalate in 3-4 short beats where the stakes climb; include one "claim vs reality" joke.
-4. Pivot with "You see," then explain the one real mechanism through an everyday analogy ("Think about the last time...").
+3. Escalate in 3-4 short beats where the stakes climb.
+4. Then explain the one real mechanism through an everyday comparison the viewer has lived; no stock phrases for the turn.
 5. End on an ironic payoff that echoes the hook's key word; the video ends on the last word. No intro, no outro, no call to action.
 6. Plain spoken English, contractions, sentences around 12-14 words and never over 18 (each sentence is one caption); use a term only if the next clause explains it.
 7. Every number must be real and checkable; if you are unsure, call it illustrative or leave it out.
@@ -468,13 +501,17 @@ def find_niches(ask_llm, used=(), hint="", progress=print):
     return retrying(ask_llm, niches_prompt(6, used, hint), check_niches, "niche ideas", progress)
 
 
-def pick_topic(ask_llm, niche, used=()):
-    seen = {u.strip().lower() for u in used}
-    ideas = sc.parse_json(ask_llm(topics_prompt(niche, used)))
-    fresh = [str(i).strip() for i in (ideas if isinstance(ideas, list) else []) if str(i).strip() and str(i).strip().lower() not in seen]
-    if not fresh:
-        raise RuntimeError("the LLM suggested no new topic")
-    return fresh[0]
+def pick_topic(ask_llm, niche, used=(), style_line="", progress=print):
+    """A new topic: never one sharing half its content words with a used one (topic_overlap >= 0.5)."""
+    used = [u for u in used if u]
+
+    def check(ideas):
+        fresh = [str(i).strip() for i in (ideas if isinstance(ideas, list) else []) if str(i).strip()]
+        fresh = [t for t in fresh if all(topic_overlap(t, u) < 0.5 for u in used)]
+        if not fresh:
+            raise ValueError("every suggestion repeats a topic already made; suggest different subjects")
+        return fresh[0]
+    return retrying(ask_llm, topics_prompt(niche, used, style_line), check, "topic ideas", progress)
 
 
 def draw_art(sp, ask_llm, folder, world, progress=print):

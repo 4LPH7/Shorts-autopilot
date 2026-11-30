@@ -191,6 +191,15 @@ The drawings are checked before use: anything that runs code, loads from the int
 
 **Dashboard > Animated story Short** makes a 20-70 second vertical Short: a narrator tells one true, surprising story (a hook in the first two seconds, one escalation, a twist, a payoff line) while 1-3 cartoon characters act it out. Choose **What if...?** instead for an imagined situation ("What if you never needed to sleep again?") whose consequences come from real science, money or psychology; it ends on a question to the viewer. It reuses the long-film pipeline: your Claude writes the script, Edge voices it with lip sync, HyperFrames animates it on a 1080x1920 stage, and the sound gets the same mix and -14 LUFS loudness. It lands in **Review** like any other Short, counts toward the buffer, and is posted only after you approve it. The script shown in Review ends with the real-world claims the writer listed; the ones marked CHECK need verifying first. Leave the story empty and the app picks one it hasn't told. From the command line: `run_daily.bat --story "Victor Lustig sold the Eiffel Tower twice"` (or a job file `{"topic": "...", "seconds": 30, "style": "cartoon"}`); each Short's working folder is in `longform/shorts`, and `--story --resume <folder>` continues one that stopped.
 
+### Local Stickman Kino patches
+
+The stickman look (`stickman.py`, `stick_templates.py`) runs Stickman Kino from `D:/PROJECTS/_ext/stickman-kino`, which carries two local edits. Updating Kino loses them, so put them back after an update:
+
+- `lib/env.mjs`: arguments are quoted on Windows. Without it, a voice line speaks one word.
+- `engine/sm-type.js`, in `S.captions` (around line 161): a pop caption leaves at `min(its end, next caption's start) - 0.05` s, so captions never overlap.
+
+Kino runs with `TMP` set to `work/kino-tmp` on this drive. HyperFrames writes about 11 GB of frames for a 40 s Short at 30 fps, and about twice that at the 60 fps Shorts now use. `GEMINI_API_KEY` is removed from Kino's environment, because HyperFrames' `snapshot` uploads frames to Gemini when that key is set.
+
 ## Files and folders
 
 ```
