@@ -109,8 +109,9 @@ def self_test():
     assert [s["template"] for s in ok] == ["props", "number", "props"]
     no_fig = sl.check_outline(dict(OUTLINE, claims=OUTLINE["claims"][:1]), 1.0, HISTORY)
     rejects(lambda: sl.check_part(json.loads(json.dumps(CHAPTER)), PART, no_fig, PROPS), "scene 2 shows 40%, which no sourced claim")
-    rejects(chapter_with(1, template="icons", slots={"prop": "users", "k": 7, "say": "seven in ten", "at": "paid"}),
-            "scene 2 shows nothing (icons: 'seven in ten' is not said; props: no \"props\" listed)")
+    # an icons scene whose figure is never said is rescued into props (named or neutral), and the chapter still passes
+    saved = chapter_with(1, template="icons", slots={"prop": "users", "k": 7, "say": "seven in ten", "at": "paid"})()
+    assert saved[1]["template"] == "props" and saved[1].get("rescued") and saved[1]["slots"]["props"], saved[1]
     rejects(chapter_with(1, headline="Forty percent [moore]"), "scene 2: the bracketed word")
     try:
         sc.parse_json('{"slots":{"a":1}},"action":{"do":"nod"}}')

@@ -250,6 +250,9 @@ def hook_problem(vo, known):
     return None
 
 
+RESCUE_PROPS = ("brain", "question", "star")          # neutral props for a scene nothing else can picture
+
+
 def check_scene(raw, i, n, known, uses, fmt="9:16", hook_props=()):
     """One scene as the compiler takes it. Scene 1 is the hook and the last the payoff; a template whose precondition
     fails becomes `props`; ValueError when the headline is bad or nothing can be shown."""
@@ -271,10 +274,15 @@ def check_scene(raw, i, n, known, uses, fmt="9:16", hook_props=()):
             raise ValueError(problem)
     sl = raw.get("slots") if isinstance(raw.get("slots"), dict) else {}
     text = vo + " " + headline
-    slots, why = _slots(t, sl, vo, text, known, uses, fmt), ""
+    slots, why, rescued = _slots(t, sl, vo, text, known, uses, fmt), "", False
     if slots is None and t not in ("hook", "props", "payoff"):
         why = f"{t}: {_why(t, sl, vo, text, known, uses)}; "
         t, slots = "props", _slots("props", sl, vo, text, known, uses, fmt)
+    if slots is None:                                  # rescue: one scene a free model cannot fill must not sink a whole film
+        spoken = [p for p in sorted(known) if prop_matches(p, text) and uses.get(p, 0) < 3][:2]
+        rescue = spoken or [p for p in RESCUE_PROPS if p in known][:1]
+        if rescue:
+            t, slots, rescued = "props", {"props": [{"name": p, "label": "", "at": None} for p in rescue]}, True
     if slots is None:
         raise ValueError(f"scene {i + 1} shows nothing ({why}{t}: {_why(t, sl, vo, text, known, uses)}): "
                          "name a catalogue prop it says, or fill a template it can meet")
@@ -284,7 +292,15 @@ def check_scene(raw, i, n, known, uses, fmt="9:16", hook_props=()):
            "slots": slots, "cast": raw.get("cast") if raw.get("cast") in CAST else "classic"}
     if t == "payoff":
         out["slots"] = {**slots, "props": [dict(p, at=None) for p in hook_props]}
+    if rescued:
+        out["rescued"] = True                          # the plan's "never twice in a row" rule skips it
     return out
+
+
+def repeated_template(scenes, prev=None):
+    """The template two scenes in a row share (rescued scenes do not count), or None."""
+    kinds = ([prev] if prev else []) + [None if s.get("rescued") else s["template"] for s in scenes]
+    return next((a for a, b in zip(kinds, kinds[1:]) if a and a == b), None)
 
 
 def sourced_claims(claims):
@@ -500,7 +516,8 @@ def _place_props(c, props, times, xy, popped=True, labels=True):
             c.at(tp + 0.35, f"p{k}.wobble({n2(tp + 0.35)}, 0.5, 4);", 0.5)
         c.at(tp + 0.5, f"p{k}.bob({n2(tp + 0.5)}, {n2(c.dur)}, 4, {2.2 + 0.4 * k:.1f});", c.dur - tp - 0.5, "ambient")
         if labels and p.get("label"):
-            ly = y + size // 2 + c.L["label"]["dy"]
+            # above the prop: below it, a label sat on the figure's head (the figure stands under the prop band)
+            ly = y - size // 2 - c.L["label"]["size"] // 2 + 12
             c.at(tp + 0.2, f'sc.text({j(p["label"])}, {{ x: {x}, y: {ly}, size: {c.L["label"]["size"]}, color: {j(ACCENTS[(k + 1) % 3])}, world: true }}).in({n2(tp + 0.2)}, "rise");', 0.5)
     if xy:
         c.anchor = xy[0][:2]

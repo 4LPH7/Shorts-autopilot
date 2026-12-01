@@ -216,11 +216,11 @@ def check_part(raw, part, outline, known, prev=None, hook_props=(), cold_first="
         for name in st.scene_props(s):
             uses[name] = uses.get(name, 0) + 1
         out.append(s)
-    kinds = [prev] + [s["template"] for s in out]
-    twice = next((a for a, b in zip(kinds, kinds[1:]) if a == b), None)
+    twice = st.repeated_template(out, prev)
     if twice:
         raise ValueError(f"two scenes in a row use the '{twice}' template; never the same template twice in a row")
-    if kind == "chapter" and not any(s["template"] in st.DIAGRAMS for s in out):
+    # a chapter whose diagram scene had to be rescued keeps going: the rule pushes the model, it must not sink the film
+    if kind == "chapter" and not any(s["template"] in st.DIAGRAMS or s.get("rescued") for s in out):
         raise ValueError("the chapter needs at least one diagram scene (number, chart, flow, icons or versus)")
     text = " ".join(s["vo"] for s in out)
     if not 0.7 * part["words"] <= sc.words(text) <= 1.35 * part["words"]:

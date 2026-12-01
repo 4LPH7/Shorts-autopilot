@@ -29,7 +29,9 @@ TMP = HERE / "work" / "kino-tmp"                # HyperFrames' frames: ~11 GB pe
 WPS = 2.4                                       # Kokoro am_michael words per second at speed 1.0 (85 words, 35 s of voice)
 VOICE = "am_michael"
 FPS = 60
-MOTION_BLUR = True                              # 60 fps render, 3 frames blended down to 30 fps (ffmpeg tmix)
+# Off: blending 3 frames into one ghosted every caption and headline change (two texts at once, seen on the first
+# rendered template Short). The 60 fps render is delivered as it is: smooth, and YouTube Shorts plays 60 fps.
+MOTION_BLUR = False
 MOTION_GATE = False                             # write index.motion.json; on only after a trial film passes on HyperFrames 0.8.43
 STYLE_LINE = "stick-figure animation: one figure, a few props, a chart or a number; pick topics one object or one number can show"
 # A free model narrates its own outline ("The hidden mechanism is..."): heard on the first automatic stickman Short.
@@ -153,7 +155,7 @@ def check_plan(raw, seconds, props, speed=1.0, avoid=()):
             uses[name] = uses.get(name, 0) + 1
         scenes.append(s)
     kinds = [s["template"] for s in scenes]
-    twice = next((a for a, b in zip(kinds, kinds[1:]) if a == b), None)
+    twice = st.repeated_template(scenes)
     if twice:
         raise ValueError(f"two scenes in a row use the '{twice}' template; never the same template twice in a row")
     if len(set(kinds)) < 3:
@@ -382,8 +384,10 @@ def self_test():
              secs, "names no concrete object or number")
     _rejects(dict(raw, scenes=raw["scenes"][:2] + [dict(raw["scenes"][2], template="props", slots={"props": [{"name": "megaphone", "at": "ads"}]})] + raw["scenes"][3:]),
              secs, "template twice in a row")
-    _rejects(dict(raw, scenes=raw["scenes"][:2] + [dict(raw["scenes"][2], template="number", slots={"value": 9, "say": "nine"})] + raw["scenes"][3:]),
-             secs, "shows nothing")
+    # a scene no template can picture is rescued into props (named or neutral), never rejected: one scene must not sink a film
+    unfit = dict(raw, scenes=raw["scenes"][:2] + [dict(raw["scenes"][2], template="number", slots={"value": 9, "say": "nine"})] + raw["scenes"][3:])
+    saved = check_plan(json.loads(json.dumps(unfit)), secs, stt.PROPS, 1.0)
+    assert saved["scenes"][2]["template"] == "props" and saved["scenes"][2].get("rescued") and saved["scenes"][2]["slots"]["props"]
     _rejects(raw, secs, "repeats a recent Short", avoid=["A new car will not fix the roof"])
     named = dict(raw, scenes=raw["scenes"][:3] + [dict(raw["scenes"][3], vo="The hidden mechanism is " + raw["scenes"][3]["vo"])] + raw["scenes"][4:])
     _rejects(named, secs, "names its own structure")
