@@ -61,6 +61,17 @@
       if ((parseFloat(n.getAttribute('stroke-width')) || 0) > 9) n.setAttribute('stroke-width', '6');
     });
     svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:grayscale(1) sepia(.85) saturate(2.2) brightness(1.12) drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
+    // the illustrator often draws a small icon in a big canvas: fit the drawing's own bounds to the top half of the frame
+    try {
+      const b = svg.getBBox();
+      if (b.width > 20 && b.height > 20) {
+        const pad = Math.max(b.width, b.height) * 0.1, box = H * (tall ? 0.46 : 0.68);
+        svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        svg.setAttribute('width', W); svg.setAttribute('height', box);
+        svg.style.top = `${H * (tall ? 0.1 : 0.05)}px`;
+      }
+    } catch (e) { /* not laid out: keep the drawing as drawn */ }
     tl.fromTo(svg, { scale: 0.94, opacity: 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
     tl.to(svg, { y: -H * 0.012, duration: Math.max(1, S.dur), ease: 'sine.inOut' }, 0.7);
     if (!S.label) return;
