@@ -101,6 +101,26 @@ def props_list():
 
 # ---- The plan --------------------------------------------------------------------------------------------------
 
+def min_scenes(seconds):
+    return 4 if seconds < 50 else 6                    # a 60-65 s Short needs more beats: a scene every 8-11 s keeps it moving
+
+
+def max_scenes(seconds):
+    return 6 if seconds < 50 else 8
+
+
+LENGTH = (60.0, 65.0)                                  # a 60-65 s Short (daily_shorts.SHORT_SECONDS 62) lands inside this
+
+
+def length_fix(total, speed, lo=LENGTH[0], hi=LENGTH[1]):
+    """The voice speed for a second voicing when the film runs `total` s outside [lo, hi], or None when it is inside or no
+    speed in 0.9-1.15 can land it (Kokoro's length is close to proportional to 1/speed)."""
+    if lo <= total <= hi:
+        return None
+    want = total * speed / ((lo + hi) / 2)
+    return round(want, 3) if 0.9 <= want <= 1.15 else None
+
+
 def plan_prompt(topic, seconds, props, lessons="", avoid=(), speed=1.0):
     words = int(seconds * WPS * speed)
     recent = f"\n- Recent Shorts opened with: {list(avoid)}. Open with different first five words." if avoid else ""
@@ -109,9 +129,10 @@ animated stick figures, props and charts on a dark background. One narrator. Ori
 Topic: {topic}
 {lessons}
 Rules:
-- 4 to 6 scenes, each one sentence or two. Scene 1 hooks: its first sentence has 10 words or fewer and names a concrete
+- {min_scenes(seconds)} to {max_scenes(seconds)} scenes, each one sentence or two. Scene 1 hooks: its first sentence has 10 words or fewer and names a concrete
   object or a number; never a question, never 'X is not Y', never Did you know, Imagine or Today. The last scene pays off
-  the hook and calls back its object. No sentence over 18 words. No call to action.{recent}
+  the hook and calls back its object, and its last sentence leads straight back into the first, so the Short loops when
+  it replays. No sentence over 18 words. No call to action.{recent}
 - Never say the structure out loud ('hook', 'hidden mechanism', 'the twist', 'payoff', 'in this video'); just tell it.
 - Facts: only what you are confident is true. List each fact in "claims" with how to check it. A chart with made-up
   numbers says "illustrative": true.
@@ -145,9 +166,10 @@ def check_plan(raw, seconds, props, speed=1.0, avoid=()):
     failed templates turned into props), then the whole-plan rules. The LLM's music and sound picks are ignored."""
     if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list):
         raise ValueError('the reply needs a list of "scenes"')
-    rows = [s for s in raw["scenes"] if isinstance(s, dict) and sc.clip(s.get("vo"), 400)][:6]
-    if not 4 <= len(rows) <= 6:
-        raise ValueError(f"the plan has {len(rows)} usable scenes; it needs 4 to 6")
+    lo_n, hi_n = min_scenes(seconds), max_scenes(seconds)
+    rows = [s for s in raw["scenes"] if isinstance(s, dict) and sc.clip(s.get("vo"), 400)][:hi_n]
+    if not lo_n <= len(rows) <= hi_n:
+        raise ValueError(f"the plan has {len(rows)} usable scenes; it needs {lo_n} to {hi_n}")
     known, uses, scenes = set(props), {}, []
     for i, r in enumerate(rows):
         s = st.check_scene(r, i, len(rows), known, uses, "9:16", hook_props=scenes[0]["slots"]["props"] if scenes else ())
@@ -275,7 +297,7 @@ def make(job, ask_llm, say=print):
     """One stickman Short into Review: (review stem, folder). job["resume"] continues a film folder from its markers."""
     import daily_shorts as e
     import explainer
-    seconds = max(25, min(55, int(job.get("seconds") or 40)))
+    seconds = max(25, min(70, int(job.get("seconds") or 62)))
     speed = max(0.9, min(1.15, float(job.get("speed") or 1.0)))
     names = props_list()
     if job.get("resume"):
@@ -304,6 +326,18 @@ def make(job, ask_llm, say=print):
     durations = {k: v["duration"] for k, v in json.loads(audio.read_text(encoding="utf-8"))["vo"].items()}
     if min(durations.values()) < 1.0:
         raise RuntimeError("a voice line came out under a second: Kino's env.mjs needs the Windows argument-quoting patch")
+    total = sum(s["duration"] for s in timed(plan, durations, FPS))
+    fix = length_fix(total, plan.get("speed", speed)) if seconds >= 55 and not plan.get("length_fixed") else None
+    if fix:                                                                # once: speak it again at the speed that lands 60-65 s
+        say(f"{total:.1f} s: speaking it again at {fix:.3f}x to land {LENGTH[0]:.0f}-{LENGTH[1]:.0f} s")
+        plan.update(speed=fix, length_fixed=True)
+        _write(folder / "plan.json", plan)
+        _write(folder / "film.json", film_json(plan, None, fix))
+        cli("audio", folder, log=log)
+        durations = {k: v["duration"] for k, v in json.loads(audio.read_text(encoding="utf-8"))["vo"].items()}
+        total = sum(s["duration"] for s in timed(plan, durations, FPS))
+    if seconds >= 55 and not LENGTH[0] - 1.5 <= total <= LENGTH[1] + 1.5:
+        raise RuntimeError(f"the voiced Short runs {total:.1f} s, outside {LENGTH[0]:.0f}-{LENGTH[1]:.0f} s even after a speed fix")
     _write(folder / "film.json", film_json(plan, durations, plan.get("speed", speed)))
     js, report = scenes_js(plan, durations)
     _write(folder / "scenes.js", js)
@@ -367,6 +401,11 @@ def self_test():
     st.self_test()
     raw = stt.FIXTURE
     secs = round(sc.words(" ".join(s["vo"] for s in raw["scenes"])) / WPS)
+    # 60-65 s Shorts: 6-8 scenes, a loop ending asked for, and one speed fix that lands the length
+    assert (min_scenes(62), max_scenes(62)) == (6, 8) and (min_scenes(40), max_scenes(40)) == (4, 6)
+    assert "loops" in plan_prompt("t", 62, ["car"]) and "6 to 8 scenes" in plan_prompt("t", 62, ["car"])
+    assert length_fix(62.0, 1.0) is None and length_fix(68.5, 1.0) == round(68.5 / 62.5, 3) and length_fix(58.0, 1.0) == round(58.0 / 62.5, 3)
+    assert length_fix(90.0, 1.0) is None                                     # no speed in 0.9-1.15 lands it: the build stops
     plan = check_plan(json.loads(json.dumps(raw)), secs, stt.PROPS)
     s0 = plan["scenes"][0]
     assert [p["name"] for p in s0["slots"]["props"]] == ["car", "cash"] and s0["slots"]["props"][0]["label"] == ""   # dragon gone, $80k unspoken

@@ -543,8 +543,8 @@ def draw_art(sp, ask_llm, folder, world, progress=print):
 # ---- The film ---------------------------------------------------------------------------------------
 
 def limits(fmt, seconds):
-    if fmt == "short":
-        return {"min": seconds - 5.0, "max": seconds + 5.0}
+    if fmt == "short":                                   # 62 s -> 60-65 s (the scheduled Short); a tight window, the re-voice lands it
+        return {"min": seconds - 2.0, "max": seconds + 3.0}
     if seconds >= 480:                                   # an 8 to 10 minute video stays an 8 to 10 minute video
         return {"min": 480, "max": 600}
     return {"min": round(seconds * 0.75), "max": round(seconds * 1.3)}
@@ -815,7 +815,8 @@ def self_test():
     lo40, hi40 = word_range(40, "short")                 # 3.1 words/s: a 40 s Short is about 124 words, 117 to 142
     assert (lo40, hi40) == (117, 142) and lo40 <= 124 <= hi40
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
-    assert limits("short", 65) == {"min": 60.0, "max": 70.0} and word_range(65, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
+    # the scheduled Short: 62 s lands at 60-65 s
+    assert limits("short", 62) == {"min": 60.0, "max": 65.0} and word_range(62, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
     assert rate_fix(64, 60, 70) == 1.0 and rate_fix(72, 60, 70) == 1.043 and rate_fix(59, 60, 70) == 0.967 and \
         rate_fix(34, 35, 45) == 0.944 and rate_fix(47, 35, 45) == 1.068 and \
         next_rate({}, 34, 35, 45) == 0.944 and next_rate({"rate_fix": 0.944, "rate_tries": 1}, 34.9, 35, 45) == 0.915 and \

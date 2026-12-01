@@ -9,8 +9,8 @@ import re
 
 import footage
 
-# length: a stock Short's script is 85-105 words (STOCK_RULES in daily_shorts.py), about 30-40 s; the playbook caps it at 60
-LIMITS = {"min_s": 25.0, "max_s": 60.0, "lufs": (-16.0, -12.5), "peak_db": -0.8, "dead_air_s": 1.4,
+# length: every Short is 60-65 s (daily_shorts.SHORT_SECONDS); a stock script is 165-185 words, so 58-67 s passes
+LIMITS = {"min_s": 58.0, "max_s": 67.0, "lufs": (-16.0, -12.5), "peak_db": -0.8, "dead_air_s": 1.4,
           "black_s": 0.3, "freeze_s": 1.8, "size_mb": 90.0, "narration": 0.8}
 
 

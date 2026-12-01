@@ -45,7 +45,7 @@ OLD_SCRIPT_RULES = (
 # The playbook's script rules for the stock maker (docs/SHORTS_PLAYBOOK.md). In code, so a saved "script_rules" (a style
 # note) can never drop them; stock_script_problem checks the reply against them.
 STOCK_RULES = (
-    "These rules come first and override any style note below. Write 85 to 105 words, about 30 to 40 seconds spoken. "
+    "These rules come first and override any style note below. Write 165 to 185 words, about 60 to 65 seconds spoken. "
     "Sentence 1 is the hook: 10 words or fewer, a surprising true claim, number or result stated as fact; no greeting, "
     "no question, never 'Did you know', 'Imagine', 'Today' or 'In this video'. Put a real number, name or date in the "
     "first two sentences. No sentence over 18 words. Include one line of your own analysis, why it matters or what it "
@@ -53,7 +53,8 @@ STOCK_RULES = (
     "The last sentence echoes the hook's key word so the replay flows on; never ask to subscribe, like, follow or "
     "comment. Plain spoken text only: no headings, emoji or stage directions."
 )
-STOCK_WORDS = (80, 115)                 # the band the stock script is checked against (the prompt asks for 85-105)
+STOCK_WORDS = (155, 200)                # the band the stock script is checked against (the prompt asks for 165-185)
+SHORT_SECONDS = 62                      # every Short: 60-65 s, its last line looping back to the hook (the user's choice, 2026-12-01)
 STOCK_TRIES = 3                         # script tries before the last one is kept anyway
 
 DEFAULTS = {
@@ -1599,7 +1600,7 @@ def make_short(M, s, record):
             ok = False
             if s["short_look"] == "stickman":                   # stick figures drawn in code by Stickman Kino; a fresh plan once more
                 import stickman
-                job = {"niche": s["niche"], "seconds": 40, "speed": s["voice_rate"]}
+                job = {"niche": s["niche"], "seconds": SHORT_SECONDS, "speed": s["voice_rate"]}
                 for attempt in range(2):
                     try:
                         record["rendered"], _ = stickman.make(job, lambda prompt: ask(M.llm, prompt))
@@ -1613,7 +1614,7 @@ def make_short(M, s, record):
                     import explainer
                     job = WORK / "explainer_job.json"
                     job.parent.mkdir(exist_ok=True)
-                    job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": 40,   # 15-45 s holds the most viewers to the end
+                    job.write_text(json.dumps({"niche": s["niche"], "format": "short", "seconds": SHORT_SECONDS,
                                                "look": "cosmic" if s["short_look"] == "stickman" else s["short_look"]}), encoding="utf-8")
                     before = set(stems(REVIEW))
                     ok = explainer.main([str(job)]) == 0
@@ -1766,7 +1767,7 @@ def self_test():
     assert STOCK_RULES in p and len(p) <= 1900
     assert "Fix this from the last try: f" in stock_script_prompt(DEFAULTS, "", ["a b"], "f") and "different first five" in stock_script_prompt(DEFAULTS, "", ["a b"])
     good = ("Stores hide the cheapest milk at the very back. "
-            + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 6
+            + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 11
             + "That walk is why the milk stays at the back.")
     assert STOCK_WORDS[0] <= sc.words(good) <= STOCK_WORDS[1] and stock_script_problem(good) == ""
     for bad, avoid, why in (("Stores always hide the cheapest milk at the very far back. " + good.split(". ", 1)[1], (), "hook"),
