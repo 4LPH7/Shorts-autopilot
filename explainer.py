@@ -555,7 +555,7 @@ LOOKS = ("collage", "flat", "cosmic")    # collage: a paper-cut documentary (the
 COSMIC_STYLE = ("a glowing line-art icon diagram floating in deep space: NO background (no rect or fill behind it; the frame "
                 "behind is a starfield), thin rounded strokes (stroke-width 3 to 7, fill none) in warm white #f7f3e8 and gold "
                 "#f2c14e, small solid dots at line ends and nodes, symbols like clocks, loops, arrows, orbits, branching trees, "
-                "nodes and gauges; one clear centred icon in the upper half of the frame (above 55% of its height, leave the "
+                "nodes and gauges; one clear centred icon, BIG: the main subject spans at least two thirds of the frame width, in the upper half of the frame (above 55% of its height, leave the "
                 "lower half empty for the title), at most ONE tiny accent in red #e0475b; elegant, minimal, like a premium "
                 "science-documentary motion graphic")
 # What the illustrator is told on a collage film, whatever style the script writer chose: every drawing is a photograph.

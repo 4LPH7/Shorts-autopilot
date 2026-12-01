@@ -63,7 +63,16 @@
     svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:grayscale(1) sepia(.85) saturate(2.2) brightness(1.12) drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
     // the illustrator often draws a small icon in a big canvas: fit the drawing's own bounds to the top half of the frame
     try {
-      const b = svg.getBBox();
+      // the subject's bounds: thin lines spanning the frame (a ground line, a shelf) would make the "fit" no zoom at all
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      svg.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line').forEach((n) => {
+        let r;
+        try { r = n.getBBox(); } catch (e) { return; }
+        if (r.width * r.height < 4 && r.width < W * 0.5) return;                 // stray dots
+        if (r.width > W * 0.8 && r.height < H * 0.03) return;                    // a frame-wide thin line
+        x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height);
+      });
+      const b = x1 > x0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : svg.getBBox();
       if (b.width > 20 && b.height > 20) {
         const pad = Math.max(b.width, b.height) * 0.1, box = H * (tall ? 0.46 : 0.68);
         svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
