@@ -240,8 +240,14 @@ def check_part(raw, part, outline, known, prev=None, hook_props=(), cold_first="
         if sc.CTA.search(text) or not re.search(r"(?i)\bnext\b", text):
             raise ValueError("the close calls back the opening and points to the next video (say 'next'); no subscribe or comment asks")
         callback = {t for t in st.tokens(cold_first) if len(t) >= 5} | {p["name"] for p in hook_props}
-        if callback and not callback & set(st.tokens(text)):
-            raise ValueError(f"the close must call back the opening ({sorted(callback)[:6]})")
+        shown = {p for s in out for p in st.scene_props(s)} & {p["name"] for p in hook_props}
+        if callback and not callback & set(st.tokens(text)) and not shown:
+            if not hook_props:
+                raise ValueError(f"the close must call back the opening ({sorted(callback)[:6]})")
+            # the words missed it: the last scene calls back in pictures (the opening's props return) instead of the film failing
+            last = out[-1]
+            out[-1] = {**last, "template": "props", "rescued": True,
+                       "slots": {"props": [{"name": p["name"], "label": "", "at": None} for p in hook_props[:3]]}}
     return out
 
 

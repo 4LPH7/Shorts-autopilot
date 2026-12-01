@@ -109,6 +109,11 @@ def self_test():
     assert [s["template"] for s in ok] == ["props", "number", "props"]
     no_fig = sl.check_outline(dict(OUTLINE, claims=OUTLINE["claims"][:1]), 1.0, HISTORY)
     rejects(lambda: sl.check_part(json.loads(json.dumps(CHAPTER)), PART, no_fig, PROPS), "scene 2 shows 40%, which no sourced claim")
+    # a close whose words miss the opening calls it back in pictures (the opening's props return) instead of failing the film
+    close = {"scenes": json.loads(json.dumps(CHAPTER["scenes"][1:]))}
+    got = sl.check_part(close, dict(PART, kind="close", id="z", words=40), o, PROPS, hook_props=[{"name": "car", "label": "", "at": None}],
+                        cold_first="A golden anchor drifts overhead.")
+    assert got[-1].get("rescued") and [p["name"] for p in got[-1]["slots"]["props"]] == ["car"], got[-1]
     # an icons scene whose figure is never said is rescued into props (named or neutral), and the chapter still passes
     saved = chapter_with(1, template="icons", slots={"prop": "users", "k": 7, "say": "seven in ten", "at": "paid"})()
     assert saved[1]["template"] == "props" and saved[1].get("rescued") and saved[1]["slots"]["props"], saved[1]
