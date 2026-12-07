@@ -723,7 +723,8 @@ def finish(film, settings):
     film.say("joining the parts", 0.1)
     silent = _concat(mp4s, out / "silent.mp4", "-c:v", "copy", "-an")
     got = footage.probe(silent)[0]
-    if abs(got - total) > 0.1:
+    # each part's render may round to a whole frame: 7 parts drifted 0.13 s on a 518 s film, so allow a frame per part
+    if abs(got - total) > 0.1 + len(mp4s) / FPS:
         raise RuntimeError(f"the joined picture runs {got:.2f} s, the plan {total:.2f} s")
     wavs = []
     for c, mp4 in zip(chunks, mp4s):
