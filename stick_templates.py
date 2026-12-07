@@ -462,6 +462,7 @@ class _Clip:
         self.W, self.H, self.G = self.L["W"], self.L["H"], self.L["ground"]
         self.decl, self.ev, self.fig, self.iv, self.busy, self.cam, self.seq = [], [], [], [], [], [], 0
         self.anchor, self.things, self.boxes, self.hd, self.fx = (self.W / 2, self.H * 0.3), [], [], None, None
+        self.label_tops = []                               # tops of prop labels: the zoom cap keeps them under the headline too
         self.fsize, self.zmax = self.L["figure"]["size"], 1.0
 
     def at(self, t, line, d=0.5, kind="action"):
@@ -518,6 +519,7 @@ def _place_props(c, props, times, xy, popped=True, labels=True):
         if labels and p.get("label"):
             # above the prop: below it, a label sat on the figure's head (the figure stands under the prop band)
             ly = y - size // 2 - c.L["label"]["size"] // 2 + 12
+            c.label_tops.append(ly - c.L["label"]["size"] * 0.6)   # a zoom pushed a label into the headline (kino check, 2026-12-07)
             c.at(tp + 0.2, f'sc.text({j(p["label"])}, {{ x: {x}, y: {ly}, size: {c.L["label"]["size"]}, color: {j(ACCENTS[(k + 1) % 3])}, world: true }}).in({n2(tp + 0.2)}, "rise");', 0.5)
     if xy:
         c.anchor = xy[0][:2]
@@ -759,7 +761,7 @@ def _zoom(c, want):
     hb = _headline_bottom(c)
     if hb is None or not c.boxes:
         return want
-    top = min(_art_top(b) for b in c.boxes)
+    top = min([_art_top(b) for b in c.boxes] + c.label_tops)
     z = min(want, (c.G - hb - 24) / max(1.0, c.G - top))
     return round(z, 3) if z >= 1.03 else None
 

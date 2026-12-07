@@ -45,7 +45,7 @@ OLD_SCRIPT_RULES = (
 # The playbook's script rules for the stock maker (docs/SHORTS_PLAYBOOK.md). In code, so a saved "script_rules" (a style
 # note) can never drop them; stock_script_problem checks the reply against them.
 STOCK_RULES = (
-    "These rules come first and override any style note below. Write 165 to 185 words, about 60 to 65 seconds spoken. "
+    "These rules come first and override any style note below. Write 195 to 210 words, about 60 to 65 seconds spoken. "
     "Sentence 1 is the hook: 10 words or fewer, a surprising true claim, number or result stated as fact; no greeting, "
     "no question, never 'Did you know', 'Imagine', 'Today' or 'In this video'. Put a real number, name or date in the "
     "first two sentences. No sentence over 18 words. Include one line of your own analysis, why it matters or what it "
@@ -53,7 +53,9 @@ STOCK_RULES = (
     "The last sentence echoes the hook's key word so the replay flows on; never ask to subscribe, like, follow or "
     "comment. Plain spoken text only: no headings, emoji or stage directions."
 )
-STOCK_WORDS = (155, 200)                # the band the stock script is checked against (the prompt asks for 165-185)
+# the band the stock script is checked against (the prompt asks for 195-210): the narrator speaks about 3.2 words a
+# second, so 171 words ran 53 s (measured 2026-12-07)
+STOCK_WORDS = (185, 225)
 SHORT_SECONDS = 62                      # every Short: 60-65 s, its last line looping back to the hook (the user's choice, 2026-12-01)
 STOCK_TRIES = 3                         # script tries before the last one is kept anyway
 
@@ -1767,7 +1769,7 @@ def self_test():
     assert STOCK_RULES in p and len(p) <= 1900
     assert "Fix this from the last try: f" in stock_script_prompt(DEFAULTS, "", ["a b"], "f") and "different first five" in stock_script_prompt(DEFAULTS, "", ["a b"])
     good = ("Stores hide the cheapest milk at the very back. "
-            + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 11
+            + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 13
             + "That walk is why the milk stays at the back.")
     assert STOCK_WORDS[0] <= sc.words(good) <= STOCK_WORDS[1] and stock_script_problem(good) == ""
     for bad, avoid, why in (("Stores always hide the cheapest milk at the very far back. " + good.split(". ", 1)[1], (), "hook"),

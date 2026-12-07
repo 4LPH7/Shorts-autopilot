@@ -26,7 +26,9 @@ import longform as lf
 
 WORLD = {"long": (1920, 1080), "short": (1080, 1920)}       # the drawing's canvas: the frame itself, so nothing is cropped
 LENGTHS = {"short": (20, 70), "long": (60, 600)}            # seconds the app accepts
-WORDS_PER_SECOND = {"short": 3.1, "long": 2.85}                # Edge, pauses included (measured: an explainer Short 115 words in 43.6 s)
+# Edge, pauses included. Shorts measured 3.06-3.43 words/s at 62 s (2026-12-07): at 3.1 a fast take of 184 words ran
+# 53.6 s, too short for 60-65 s even slowed to 0.9x, so the target is 3.2 (about 198 words for 62 s)
+WORDS_PER_SECOND = {"short": 3.2, "long": 2.85}
 # a Short at 2.85 ran 35.3 s for 40 s even slowed to 0.925x: the script was too short; 3.1 with voice_rate 1.1 (2026-11-30)
 SHOWS = ("art", "draw", "type", "chart", "line")                  # how a scene is pictured (longform/kit/art.js)
 RATE_FIX = (0.9, 1.15)                                       # how far the voice may be slowed or sped to land the length
@@ -101,7 +103,7 @@ def word_range(seconds, fmt):
     want = seconds * WORDS_PER_SECOND[fmt]
     if fmt == "short":                                   # tight: a Short has 10 seconds of slack, not minutes
         # the floor is tight: a 40 s Short of 96 words ran 34.9 s even slowed to 0.9x (2026-11-29)
-        return max(50, int(want * 0.95)), min(190, int(want * 1.15))
+        return max(50, int(want * 0.95)), min(240, int(want * 1.15))   # a 190 cap left a 62 s Short a 188-190 word window
     return int(want * 0.75), int(want * 1.25)
 
 
@@ -811,9 +813,10 @@ def self_test():
         assert len(scenes) == 4 and all(S["art"].startswith("<svg") and S["world"] == list(WORLD[fmt]) and not S["cast"] and S["show"] == "type" for S in scenes)
     assert check_niches([{"niche": "Animals", "sub_niche": "Prehistoric fish", "topics": ["The armored fish", 3]}, {"niche": "x"}]) == \
         [{"niche": "Animals", "sub_niche": "Prehistoric fish", "why": "", "topics": ["The armored fish"]}]
-    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (132, 160)
-    lo40, hi40 = word_range(40, "short")                 # 3.1 words/s: a 40 s Short is about 124 words, 117 to 142
-    assert (lo40, hi40) == (117, 142) and lo40 <= 124 <= hi40
+    assert limits("long", 180) == {"min": 135, "max": 234} and word_range(45, "short") == (136, 165)
+    lo40, hi40 = word_range(40, "short")                 # 3.2 words/s: a 40 s Short is about 128 words, 121 to 147
+    assert (lo40, hi40) == (121, 147) and lo40 <= 128 <= hi40
+    assert word_range(62, "short") == (188, 228)          # the scheduled 60-65 s Short: never a 2-word window
     # a 65 second Short: 60 to 70 seconds, more than the old 150 words; a voice that lands outside is re-spoken, within reason
     # the scheduled Short: 62 s lands at 60-65 s
     assert limits("short", 62) == {"min": 60.0, "max": 65.0} and word_range(62, "short")[1] > 150 and limits("long", 540) == {"min": 480, "max": 600}
