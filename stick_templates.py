@@ -556,7 +556,10 @@ def _visual(c, i, b):
         x, y, sz = round(W * (0.56 if c.side == "L" else 0.44)), round(H * c.L["counter"]["y"]), c.L["counter"]["size"]
         val = sl["value"]
         dec = 0 if float(val).is_integer() else 1
-        c.decl.append(f'const cn = sc.counter({j(int(val) if dec == 0 else val)}, {{ x: {x}, y: {y}, size: {sz}, prefix: {j(sl["prefix"])}, suffix: {j(sl["suffix"])}, decimals: {dec}, color: {j(s["accent"])} }});')
+        # a year reads "2008", not "2,008", and ticks up from a few years before instead of counting from zero
+        year = dec == 0 and 1500 <= val <= 2100 and not sl["prefix"] and not sl["suffix"]
+        extra = f", commas: false, from: {int(val) - 25}" if year else ""
+        c.decl.append(f'const cn = sc.counter({j(int(val) if dec == 0 else val)}, {{ x: {x}, y: {y}, size: {sz}, prefix: {j(sl["prefix"])}, suffix: {j(sl["suffix"])}, decimals: {dec}, color: {j(s["accent"])}{extra} }});')
         c.at(b["reveal"], f'cn.count({n2(b["reveal"])}, 1.2);', 1.2)
         if sl["label"]:
             c.at(b["reveal"] + 0.3, f'sc.text({j(sl["label"])}, {{ x: {x}, y: {y + 150}, size: 56, color: "muted" }}).in({n2(b["reveal"] + 0.3)}, "rise");', 0.5)

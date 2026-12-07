@@ -33,7 +33,9 @@ MIN_FREE = 40e9                                   # bytes free on the TMP drive 
 ENGINES = ("anchoring", "scarcity", "social-proof", "loss-aversion", "decoy", "reciprocity", "authority", "commitment", "framing", "status")
 OPEN_TYPES = ("case", "number", "object", "reversal", "experiment")
 INSIDE = ("slide-left", "cut", "flash", "cut")    # seams inside a chapter
-AROUND = ("ink", "iris", "bars")                  # seams into and out of a card or the sting (the same kind on both sides)
+# seams into and out of a card or the sting (the same kind on both sides). Not "bars": its full-screen white and colour
+# stripes flashed against the dark theme in the first 9-minute film.
+AROUND = ("ink", "iris")
 # Narrated structure: a free model says "In chapter two..." or "here's the twist". "part"/"section" only with a number,
 # so "part of the reason" stays allowed.
 NUM_WORD = r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
@@ -45,16 +47,17 @@ NUMBERS = {w: str(k) for k, w in enumerate("zero one two three four five six sev
 def _layouts():
     """16:9 for stick_templates (every key it reads) and a mirror, "16:9R", for a figure on the right: a chart or a
     flow takes the side opposite the figure, so the sides can alternate whatever the templates are."""
-    left = {"W": 1920, "H": 1080, "ground": 940, "headline": {"y": 130, "size": 76, "width": 1100}, "captions": None, "band": 0.45,
-            "figure": {"size": 320, "x": {"L": 0.2, "R": 0.8}},
-            "props": {1: {"L": [(0.6, 360)], "R": [(0.4, 360)]}, 2: [(0.38, 300), (0.62, 300)], 3: [(0.3, 240), (0.5, 240), (0.7, 240)]},
-            "label": {"size": 56, "dy": 40}, "counter": {"y": 0.4, "size": 190},
+    # sized for a phone and a TV: at 320 / 240-360 the figure and props filled a sliver of the 16:9 frame (2026-12-07)
+    left = {"W": 1920, "H": 1080, "ground": 940, "headline": {"y": 130, "size": 84, "width": 1200}, "captions": None, "band": 0.45,
+            "figure": {"size": 420, "x": {"L": 0.2, "R": 0.8}},
+            "props": {1: {"L": [(0.6, 480)], "R": [(0.4, 480)]}, 2: [(0.38, 400), (0.62, 400)], 3: [(0.36, 300), (0.56, 300), (0.76, 300)]},
+            "label": {"size": 60, "dy": 40}, "counter": {"y": 0.4, "size": 220},
             "chart": {"x": 0.58, "y": 0.45, "w": 1000, "h": 440, "fig_x": 0.12, "fig_size": 300, "counter": 110},
             "flow": {"x": 1056, "ys": [300, 500, 700], "ys4": [260, 420, 580, 740], "nodeW": 420, "fig_x": 0.12, "fig_size": 300},
             "icons": {"cols": 5, "size": 110, "gap": 150, "y": 0.45}, "versus": {"xs": [700, 1300], "size": 280, "title_y": 220},
             "story": {"size": 240}, "margin": (0.05, 0.95)}
     right = json.loads(json.dumps(left))
-    right["props"] = left["props"]
+    right["props"] = {**left["props"], 3: [(0.24, 300), (0.44, 300), (0.64, 300)]}      # the row clear of a figure on the right
     right["chart"].update(x=0.42, fig_x=0.88)
     right["flow"].update(x=864, fig_x=0.88)
     return left, right
