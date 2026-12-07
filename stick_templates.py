@@ -562,7 +562,8 @@ def _visual(c, i, b):
         c.decl.append(f'const cn = sc.counter({j(int(val) if dec == 0 else val)}, {{ x: {x}, y: {y}, size: {sz}, prefix: {j(sl["prefix"])}, suffix: {j(sl["suffix"])}, decimals: {dec}, color: {j(s["accent"])}{extra} }});')
         c.at(b["reveal"], f'cn.count({n2(b["reveal"])}, 1.2);', 1.2)
         if sl["label"]:
-            c.at(b["reveal"] + 0.3, f'sc.text({j(sl["label"])}, {{ x: {x}, y: {y + 150}, size: 56, color: "muted" }}).in({n2(b["reveal"] + 0.3)}, "rise");', 0.5)
+            ly = y + round(sz * 0.8) + 30                 # clears the counter at any size (a fixed +150 overlapped a 220 px number)
+            c.at(b["reveal"] + 0.3, f'sc.text({j(sl["label"])}, {{ x: {x}, y: {ly}, size: 56, color: "muted" }}).in({n2(b["reveal"] + 0.3)}, "rise");', 0.5)
         c.anchor, c.things = (x, y), [("cn", x, y, sz)]
     elif t == "chart":
         L = c.L["chart"]

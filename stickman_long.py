@@ -48,7 +48,7 @@ def _layouts():
     """16:9 for stick_templates (every key it reads) and a mirror, "16:9R", for a figure on the right: a chart or a
     flow takes the side opposite the figure, so the sides can alternate whatever the templates are."""
     # sized for a phone and a TV: at 320 / 240-360 the figure and props filled a sliver of the 16:9 frame (2026-12-07)
-    left = {"W": 1920, "H": 1080, "ground": 940, "headline": {"y": 130, "size": 84, "width": 1200}, "captions": None, "band": 0.45,
+    left = {"W": 1920, "H": 1080, "ground": 940, "headline": {"y": 130, "size": 84, "width": 1200}, "captions": None, "band": 0.5,
             "figure": {"size": 420, "x": {"L": 0.2, "R": 0.8}},
             "props": {1: {"L": [(0.6, 480)], "R": [(0.4, 480)]}, 2: [(0.38, 400), (0.62, 400)], 3: [(0.36, 300), (0.56, 300), (0.76, 300)]},
             "label": {"size": 60, "dy": 40}, "counter": {"y": 0.4, "size": 220},
