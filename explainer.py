@@ -629,7 +629,8 @@ def attach_art(scenes, folder, world, sp=None):
         if show in ("type", "chart", "line"):                 # the words or the bars fill the frame: no card over them, no push-in cropping them
             S["events"] = [e for e in S["events"] if e["do"] not in ("card", "shot")]
         S.update(art=svg, focus=focus_of(svg, world), world=list(world), show=show, **({"data": s["data"]} if show in ("chart", "line") else {}),
-                 look=look, label=sc.clip(s.get("title"), 26).upper())
+                 # collage's typewriter tag is one line (26); cosmic titles wrap to two lines, and 26 cut them ("TO FEELI...")
+                 look=look, label=sc.clip(s.get("title"), 44 if look == "cosmic" else 26).upper())
     return scenes
 
 
