@@ -57,6 +57,8 @@ def checked_fixture():
 
 
 def self_test():
+    from stick_templates import accent_whole
+    assert accent_whole("Slow songs, [38]% more") == "Slow songs, [38%] more" and accent_whole("More [time,] more") == "More [time,] more"
     # cue weights as sm-core.js: A 3.5, new 4.5, car 4.5 ... 27 in all; a lone dash token weighs 2+1.5+3
     assert cue_time("A new car will not fix", "car", 2.0, 0.0) == round(2.0 * 8.0 / 27.0, 2)
     assert cue_time("Price - then pay.", "pay", 1.0, 0.0) == round(1.0 * (6.5 + 6.5 + 5.5) / (6.5 + 6.5 + 5.5 + 10.5), 2)

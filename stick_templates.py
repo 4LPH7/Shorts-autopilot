@@ -594,7 +594,7 @@ def _visual(c, i, b):
             data = [{"label": bb["label"], "value": bb["value"], "color": ACCENTS[(k + 1) % 3]} for k, bb in enumerate(sl["bars"])]
             c.decl.append(f'const ch = sc.barChart({{ x: {x}, y: {y}, w: {L["w"]}, h: {L["h"]}, data: {j(data)}, max: {j(round(top * 1.15, 2))}, suffix: {j(sl["suffix"])}, values: true }});')
             c.at(b["reveal"], f'ch.grow({n2(b["reveal"])}, 1.0, 0.25);', 1.0 + 0.25 * len(data))
-        cy = y + L["h"] // 2 + 110
+        cy = y + L["h"] // 2 + 150          # +110 put the counter on the bar labels (kino check content_overlap, 2026-12-09)
         c.decl.append(f'const cn = sc.counter({j(top if not float(top).is_integer() else int(top))}, {{ x: {x}, y: {cy}, size: {L["counter"]}, suffix: {j(sl["suffix"])}, color: "a3" }});')
         tc = b["reveal"] + 0.4
         c.at(tc, f"cn.count({n2(tc)}, 1.2);", 1.2)
@@ -653,8 +653,13 @@ def _visual(c, i, b):
         c.anchor, c.things = (x, y), [("tp", x, y, sz)]
 
 
+def accent_whole(h):
+    """Kino reads an accent only when "[" and "]" close a whole word: "[38]%" showed as "38]%" (2026-12-09)."""
+    return re.sub(r"\[([^\]]+)\]([^\s\[]+)", r"[\1\2]", h)
+
+
 def _headline(c, i):
-    h, L = c.s["headline"], c.L["headline"]
+    h, L = accent_whole(c.s["headline"]), c.L["headline"]
     fx, t0 = ("slam", 0.05) if c.s["template"] == "hook" else (TYPE_FX[i % 4], 0.2)
     c.decl.append(f'const hd = sc.text({j(h)}, {{ x: sc.cx, y: {L["y"]}, size: {L["size"]}, accent: {j(c.s["accent"])}, width: {L["width"]} }});')
     c.at(t0, f'hd.in({n2(t0)}, "{fx}");', 0.6)
@@ -670,6 +675,8 @@ def _gesture(c, g, t, prev):
     """Lines for one gesture at t, with anticipation when it fits after the previous action; its length."""
     ax, ay = c.anchor
     out = []
+    if g == "point" and abs(ax - c.fx) < 0.3 * c.fsize:       # pointing straight up drew the arm through the head (2026-12-09)
+        g = "present"
     if g == "point" and t - 0.18 > prev:
         out.append((t - 0.18, f'me.pose("stand", {n2(t - 0.18)}, 0.14, "power2.in", {{ uaR: 100, faR: 105 }});'))
     if g in ("surprise", "cheer") and t - 0.15 > prev:
