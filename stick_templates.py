@@ -10,7 +10,10 @@ import re
 import zlib
 
 GESTURES = ("point", "shrug", "think", "surprise", "celebrate", "thumbsUp", "present", "facepalm", "sad", "cheer", "wave", "nod")
-GESTURE_D = {"point": 1.0, "shrug": 1.2, "think": 1.3, "surprise": 0.9, "celebrate": 1.3, "thumbsUp": 1.1, "present": 1.1,
+# point, think and surprise hold their pose in Kino: settle back to stand, or the arm stayed up and frozen for the rest
+# of the clip (6 s in the 9-minute film, 2026-12-08)
+SETTLE = {"point": 1.1, "think": 1.3, "surprise": 0.9}
+GESTURE_D = {"point": 1.5, "shrug": 1.2, "think": 1.7, "surprise": 1.3, "celebrate": 1.3, "thumbsUp": 1.1, "present": 1.1,
              "facepalm": 1.2, "sad": 1.2, "cheer": 1.1, "wave": 1.2, "nod": 0.6}
 POSED = ("shrug", "thumbsUp", "present", "facepalm", "sad", "cheer")       # gestures drawn as an overshooting pose
 EMOTE = {"shrug": "neutral", "think": "neutral", "surprise": "surprised", "celebrate": "grin", "thumbsUp": "grin", "facepalm": "worried",
@@ -26,6 +29,10 @@ MUSIC = ("suspense", "calm-piano", "lofi", "uplifting", "playful", "corporate", 
 SEAMS = ("slide-up", "iris", "wipe-left", "ink", "zoom")
 TYPE_FX = ("words", "wipe", "rise", "letters")
 MAX_GAP = {"9:16": 2.5, "16:9": 3.0}
+# Kino's ink seam defaults to accent a2: a full-screen blue held about 0.6 s at every ink cut (9-minute film, 2026-12-08)
+INK_COLOR = ', color: "soft"'
+STEP_PX, DRIFT_PX, BOB_PX = 50, 40, 8
+REVEAL_BY = 2.5      # s: the first picture is on screen by then (or by 35 % of a shorter clip)   # filler step and camera drift; prop bob (4 px did not show on a phone)
 MUTED = "#9C9CA6"   # Kino dark theme muted: props and tint() take a CSS colour, not a theme name (sc.col is not applied there)
 SEAM_D, CAM_TEMPLATES = 0.4, ("hook", "props", "versus", "story", "payoff")   # diagrams: a still camera (a zoom pushed their top rows into the headline)
 MONEY = re.compile(r"(?i)\b(money|price|prices|priced|dollars?|cash|pay|paid|pays|cost|costs|cents?|coins?|bucks|spend|spent|\$\d)")
@@ -373,6 +380,12 @@ def _t(s, w, frac):
     return round(min(max(t, 0.1), s["duration"] - 0.8), 2)
 
 
+def _reveal_by(s):
+    """The latest a scene's first picture may appear: a prop keyed to a late word left the frame empty for 9 of a
+    10 s clip (9-minute film, 2026-12-08). The emphasis (glow, count, mark) still lands on the spoken word."""
+    return round(max(0.15, min(REVEAL_BY, 0.35 * s["duration"])), 2)
+
+
 def beat_times(s, i):
     """The scene's key moments (shared by the compiler and the sound picker)."""
     t, sl = s["template"], s["slots"]
@@ -380,7 +393,8 @@ def beat_times(s, i):
     if t in ("hook", "props", "payoff"):
         ps = sl.get("props", [])
         b["props"] = ([0.0] * len(ps) if t == "payoff" else [round(0.05 + 0.12 * k, 2) for k in range(len(ps))] if t == "hook"
-                      else [max(0.15, _t(s, p["at"], 0) - 0.1) if p["at"] else round(0.15 + 0.15 * k, 2) for k, p in enumerate(ps)])
+                      else [min(max(0.15, _t(s, p["at"], 0) - 0.1), _reveal_by(s) + 0.5 * k) if p["at"] else round(0.15 + 0.15 * k, 2)
+                            for k, p in enumerate(ps)])
         b["reveal"] = min(b["props"]) if ps else 0.2
         if sl.get("mark"):
             m = sl["mark"]
@@ -394,7 +408,8 @@ def beat_times(s, i):
     elif t == "flow":
         nodes = []
         for k, n in enumerate(sl["nodes"]):                  # in spoken order, at least 0.35 s apart
-            nodes.append(round(max(_t(s, n["at"], 0.2 + 0.2 * k), nodes[-1] + 0.35 if nodes else 0.15), 2))
+            at = _t(s, n["at"], 0.2 + 0.2 * k) if k else min(_t(s, n["at"], 0.2), _reveal_by(s))
+            nodes.append(round(max(at, nodes[-1] + 0.35 if nodes else 0.15), 2))
         b["nodes"], b["reveal"] = nodes, nodes[0]
     elif t == "icons":
         b["reveal"], b["mark"] = 0.2, max(1.2, _t(s, sl["at"], 0.5))                 # after the grid has popped in
@@ -486,8 +501,9 @@ class _Clip:
         for tt, line in lines:
             self.seq += 1
             self.fig.append((round(tt, 2), self.seq, line))
+        if kind in ("action", "quiet") and d:
+            self.busy.append((t, t + d))              # a quiet move (a glance) holds the figure but does not cover a gap
         if kind == "action":
-            self.busy.append((t, t + d))
             self.iv.append((round(t, 2), round(t + d, 2), "action"))
 
     def last_end(self, before):
@@ -515,7 +531,7 @@ def _place_props(c, props, times, xy, popped=True, labels=True):
         if popped:
             c.at(tp, f'p{k}.pop({n2(tp)}, 0.5, {{ ease: "back.out(1.4)" }});', 0.5)
             c.at(tp + 0.35, f"p{k}.wobble({n2(tp + 0.35)}, 0.5, 4);", 0.5)
-        c.at(tp + 0.5, f"p{k}.bob({n2(tp + 0.5)}, {n2(c.dur)}, 4, {2.2 + 0.4 * k:.1f});", c.dur - tp - 0.5, "ambient")
+        c.at(tp + 0.5, f"p{k}.bob({n2(tp + 0.5)}, {n2(c.dur)}, {BOB_PX}, {2.2 + 0.4 * k:.1f});", c.dur - tp - 0.5, "ambient")
         if labels and p.get("label"):
             # above the prop: below it, a label sat on the figure's head (the figure stands under the prop band)
             ly = y - size // 2 - c.L["label"]["size"] // 2 + 12
@@ -586,7 +602,8 @@ def _visual(c, i, b):
     elif t == "flow":
         L = c.L["flow"]
         ys = L["ys"] if len(sl["nodes"]) <= 3 else L["ys4"]
-        nodes = [{"id": f"n{k}", "label": nd["label"], "x": L["x"], "y": ys[k]} for k, nd in enumerate(sl["nodes"])]
+        # label size 40: Kino's default 30 read as a speck in a 1920 frame (the "Menu" node, 2026-12-08)
+        nodes = [{"id": f"n{k}", "label": nd["label"], "x": L["x"], "y": ys[k], "size": 40} for k, nd in enumerate(sl["nodes"])]
         edges = [[f"n{k}", f"n{k + 1}"] for k in range(len(nodes) - 1)]
         c.decl.append(f"const fl = sc.flow({{ nodes: {j(nodes)}, edges: {j(edges)}, nodeW: {L['nodeW']} }});")
         for k, tn in enumerate(b["nodes"]):
@@ -621,7 +638,7 @@ def _visual(c, i, b):
             c.boxes.append((x - L["size"] / 2, y - L["size"] / 2, x + L["size"] / 2, y + L["size"] / 2))
             tk = 0.15 + 0.15 * k
             c.at(tk, f'sc.text({j(v["title"])}, {{ x: {x}, y: {L["title_y"]}, size: 64, color: {j(ACCENTS[k + 1])} }}).in({n2(tk)}, "rise"); v{k}.pop({n2(tk + 0.1)}, 0.5, {{ ease: "back.out(1.4)" }});', 0.6)
-            c.at(tk + 0.6, f"v{k}.bob({n2(tk + 0.6)}, {n2(c.dur)}, 4, {2.2 + 0.4 * k:.1f});", c.dur - tk - 0.6, "ambient")
+            c.at(tk + 0.6, f"v{k}.bob({n2(tk + 0.6)}, {n2(c.dur)}, {BOB_PX}, {2.2 + 0.4 * k:.1f});", c.dur - tk - 0.6, "ambient")
         c.at(0.3, f'sc.text("vs", {{ x: {W // 2}, y: {y}, size: 72, color: "muted" }}).in(0.3, "pop");', 0.4)
         win, lose = (0, 1) if sl["winner"] == "left" else (1, 0)
         c.at(b["mark"], f'v{win}.glow({n2(b["mark"])}, 1.2, "a3"); v{win}.scaleTo(1.15, {n2(b["mark"])}, 0.5, "back.out(1.4)"); v{lose}.tint("{MUTED}", {n2(b["mark"])}, 0.4);', 1.2)
@@ -670,6 +687,8 @@ def _gesture(c, g, t, prev):
     else:
         out.append((t, f"me.{g}({n2(t)});"))
     out.append((t + 0.1, f'me.emote({j(EMOTE[g])}, {n2(t + 0.1)});'))
+    if g in SETTLE:
+        out.append((t + SETTLE[g], f'me.pose("stand", {n2(t + SETTLE[g])}, 0.35, "power2.inOut");'))
     return out, GESTURE_D[g]
 
 
@@ -702,28 +721,30 @@ def _figure(c, i, b):
             if c.s["slots"].get("hold") and mv["do"] not in ("sit", "fall"):
                 ls.append((e + 0.4, f'tp.hide({n2(e + 0.4)}); me.hold({j(mv["to"])}, {n2(e + 0.4)});'))
             return ls
-        plan.append((tm, 1.5, move))
+        plan.append((tm, 1.5, move, "action"))
         c.at(tm + 1.0, f"tp.wobble({n2(tm + 1.0)}, 0.5, 4);", 0.5)
         if c.s["slots"].get("with"):
             ox = round(c.W * (0.9 if c.anchor[0] > c.W / 2 else 0.1))
             c.decl.append(f'const you = sc.figure({{ x: {ox}, y: {c.G}, size: 420, face: "dots", facing: {1 if ox < c.W / 2 else -1}, character: {j(c.s["slots"]["with"])} }});')
             c.at(tm + 1.0, f"you.blinks(0.5, {n2(c.dur)}); you.wave({n2(tm + 1.0)}, 2);", 1.2)
     elif t != "payoff":
-        plan.append((b["reveal"] + 0.1, 0.4, lambda tt, prev: [(tt, f"me.lookAt({round(c.anchor[0])}, {round(c.anchor[1])}, {n2(tt)}, 0.3);")]))
+        plan.append((b["reveal"] + 0.1, 0.4, lambda tt, prev: [(tt, f"me.lookAt({round(c.anchor[0])}, {round(c.anchor[1])}, {n2(tt)}, 0.3);")], "quiet"))
     g = c.s["slots"]["gesture"] if t == "payoff" else c.s["action"]["do"]
-    plan.append((b["action"], GESTURE_D[g], lambda tt, prev, g=g: _gesture(c, g, tt, prev)[0]))
+    plan.append((b["action"], GESTURE_D[g], lambda tt, prev, g=g: _gesture(c, g, tt, prev)[0], "action"))
     prev = 0.3
-    for tt, d, fn in sorted(plan, key=lambda x: x[0]):
+    for tt, d, fn, kind in sorted(plan, key=lambda x: x[0]):
         tt = round(max(tt, prev + 0.05), 2)
-        if tt + d > c.dur - 0.3:
-            continue
-        c.me(tt, fn(tt, prev), d)
+        if tt + d > c.dur - 0.3:                             # a late cue word: act earlier rather than not at all
+            tt = round(c.dur - 0.3 - d, 2)
+            if tt < prev + 0.05:
+                continue
+        c.me(tt, fn(tt, prev), d, kind)
         prev = tt + d
 
 
 def _seams(c, i, seam_in, seam_out):
     ax, ay = (round(v) for v in c.anchor)
-    xy = lambda kind: f", x: {ax}, y: {ay}" if kind == "iris" else ""      # noqa: E731
+    xy = lambda kind: f", x: {ax}, y: {ay}" if kind == "iris" else INK_COLOR if kind == "ink" else ""      # noqa: E731
     if seam_in and seam_in != "cut":
         c.decl.insert(0, f'sc.enter("{seam_in}", {{ d: {SEAM_D}{xy(seam_in)} }});')
         c.iv.append((0.0, SEAM_D, "action"))
@@ -796,17 +817,26 @@ def _gaps(c):
     return out + ([(t, c.dur)] if c.dur > t else [])
 
 
+FILL_KINDS = ("explain", "drift", "pulse", "step", "underline", "camera")   # moves that read on a phone, tried first
+FILL_QUIET = ("talk", "look")       # mouth dots and a head turn: barely visible at figure size, the last resort
+EXPLAIN = ("explainA", "present", "explainB")
+
+
 def _fill(c, limit):
-    """Filler moves in every stretch longer than `limit`: talk, a glance, an underline, a camera drift, a pulse."""
+    """Filler moves in every stretch longer than `limit`. Visible ones first (an explaining gesture, a slow camera
+    drift, a prop pulse, a step toward the subject, a circled word, a zoom); talk and a glance only when none fits:
+    the 9-minute film held 4 s stills whose only "action" was a 0.3 s glance (still_spans.py, 2026-12-08)."""
     k, used = 0, set()
+    n = len(FILL_KINDS)
     for _ in range(60):
         gaps = [g for g in _gaps(c) if g[1] - g[0] > limit]
         if not gaps:
             return
         g0, g1 = gaps[0]
         t = round(g0 + min(0.6, (g1 - g0) / 3), 2)
-        for step in range(5):
-            kind = ("talk", "look", "underline", "camera", "pulse")[(k + step) % 5]
+        for kind in [FILL_KINDS[(k + s) % n] for s in range(n)] + list(FILL_QUIET):
+            if _fill_visible(c, kind, t, k, used):
+                break
             if kind == "talk" and c.free(t, t + 1.5) and t >= c.last_end(t) + 0.05:
                 c.me(t, [(t, f"me.talk({n2(t)}, {n2(t + 1.2)});")], 1.5)
                 break
@@ -814,19 +844,44 @@ def _fill(c, limit):
                 lx = round(c.anchor[0] + (120 if k % 2 else -120))
                 c.me(t, [(t, f"me.lookAt({lx}, {round(c.anchor[1])}, {n2(t)}, 0.3);")], 0.5)
                 break
-            if kind == "underline" and c.hd and "ul" not in used:
-                used.add("ul")
-                c.at(t, f'hd.circle({c.bracket}, {n2(t)}, {j(c.s["accent"])});', 0.5)
-                break
-            if kind == "camera" and c.s["template"] in CAM_TEMPLATES and _focus(c, t, 1.08, 0.7, "expo.inOut", back=1.0):
-                break
-            if kind == "pulse" and c.things:
-                nm = c.things[k % len(c.things)][0]
-                c.at(t, f"{nm}.pulse({n2(t)}, 1.08, 0.4);", 0.5)
-                break
         else:
             c.at(t, f"hd.pulse({n2(t)}, 1.04, 0.4);" if c.hd else f"sc.camera.push({n2(t)}, 0.6, 1.02);", 0.5)
         k += 1
+
+
+def _fill_visible(c, kind, t, k, used):
+    """One visible filler move at t; False when it does not fit here."""
+    figure_ok = c.free(t, t + 1.4) and t >= c.last_end(t) + 0.05
+    if kind == "explain" and figure_ok:
+        pose = EXPLAIN[k % len(EXPLAIN)]
+        c.me(t, [(t, f'me.pose("{pose}", {n2(t)}, 0.35, "back.out(1.5)");'),
+                 (t + 1.0, f'me.pose("stand", {n2(t + 1.0)}, 0.3, "power2.in");')], 1.4)
+        return True
+    if kind == "step" and figure_ok and "step" not in used and c.s["template"] not in ("story", "versus"):
+        used.add("step")                                     # once, toward the subject: never walks into a prop or off frame
+        c.me(t, [(t, f"me.walk({STEP_PX}, {n2(t)}, {{ d: 0.7 }});")], 1.0)
+        return True
+    if kind == "drift" and "drift" not in used:
+        sign = 1 if c.anchor[0] >= c.W / 2 else -1        # toward the subject; horizontal only, so no prop meets the headline
+        if c.camera(t, f'sc.camera.panBy({sign * DRIFT_PX}, 0, {n2(t)}, 2.0, "sine.inOut");', 2.0):
+            used.add("drift")
+            return True
+    return False if kind in ("explain", "step", "drift") else _fill_marks(c, kind, t, k, used)
+
+
+def _fill_marks(c, kind, t, k, used):
+    """The non-figure, non-drift filler moves: a circled word, a zoom, a prop pulse."""
+    if kind == "underline" and c.hd and "ul" not in used:
+        used.add("ul")
+        c.at(t, f'hd.circle({c.bracket}, {n2(t)}, {j(c.s["accent"])});', 0.5)
+        return True
+    if kind == "camera" and c.s["template"] in CAM_TEMPLATES:
+        return _focus(c, t, 1.08, 0.7, "expo.inOut", back=1.0)
+    if kind == "pulse" and c.things:
+        nm = c.things[k % len(c.things)][0]
+        c.at(t, f"{nm}.pulse({n2(t)}, 1.1, 0.45);", 0.5)
+        return True
+    return False
 
 
 def compile_scene(s, fmt, i, n, ctx):
@@ -858,7 +913,7 @@ def _build(s, fmt, i, n, ctx):
 
 def fig_times(js):
     """Each scene's figure call times (time argument per method), to check they never go back."""
-    pos = {"lookAt": 2, "point": 2, "walkTo": 1, "runTo": 1, "sneakTo": 1, "jumpTo": 2, "pose": 1, "hold": 1, "emote": 1}
+    pos = {"lookAt": 2, "point": 2, "walk": 1, "walkTo": 1, "runTo": 1, "sneakTo": 1, "jumpTo": 2, "pose": 1, "hold": 1, "emote": 1}
     out = []
     for body in js.split("film.scene(")[1:]:
         ts = []

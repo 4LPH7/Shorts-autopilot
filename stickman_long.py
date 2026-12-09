@@ -52,14 +52,14 @@ def _layouts():
             "figure": {"size": 420, "x": {"L": 0.2, "R": 0.8}},
             "props": {1: {"L": [(0.6, 480)], "R": [(0.4, 480)]}, 2: [(0.38, 400), (0.62, 400)], 3: [(0.36, 300), (0.56, 300), (0.76, 300)]},
             "label": {"size": 60, "dy": 40}, "counter": {"y": 0.4, "size": 220},
-            "chart": {"x": 0.58, "y": 0.45, "w": 1000, "h": 440, "fig_x": 0.12, "fig_size": 300, "counter": 110},
-            "flow": {"x": 1056, "ys": [300, 500, 700], "ys4": [260, 420, 580, 740], "nodeW": 420, "fig_x": 0.12, "fig_size": 300},
+            "chart": {"x": 0.58, "y": 0.45, "w": 1000, "h": 440, "fig_x": 0.15, "fig_size": 380, "counter": 110},
+            "flow": {"x": 1056, "ys": [300, 500, 700], "ys4": [260, 420, 580, 740], "nodeW": 460, "fig_x": 0.15, "fig_size": 380},
             "icons": {"cols": 5, "size": 110, "gap": 150, "y": 0.45}, "versus": {"xs": [700, 1300], "size": 280, "title_y": 220},
             "story": {"size": 240}, "margin": (0.05, 0.95)}
     right = json.loads(json.dumps(left))
     right["props"] = {**left["props"], 3: [(0.24, 300), (0.44, 300), (0.64, 300)]}      # the row clear of a figure on the right
-    right["chart"].update(x=0.42, fig_x=0.88)
-    right["flow"].update(x=864, fig_x=0.88)
+    right["chart"].update(x=0.42, fig_x=0.85)
+    right["flow"].update(x=864, fig_x=0.85)
     return left, right
 
 
@@ -348,7 +348,7 @@ def seams_of(clips):
 def _seam_lines(kind, d, at_end):
     if not kind or kind == "cut":
         return [], []
-    xy = ", x: 960, y: 540" if kind == "iris" else ""
+    xy = ", x: 960, y: 540" if kind == "iris" else st.INK_COLOR if kind == "ink" else ""
     t0 = round(d - st.SEAM_D, 2) if at_end else 0.0
     return [f'sc.{"exit" if at_end else "enter"}("{kind}", {{ d: {st.SEAM_D}{xy} }});'], [(t0, round(t0 + st.SEAM_D, 2), "action")]
 
