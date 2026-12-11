@@ -170,7 +170,8 @@ MAX_SENTENCE = 18                                             # words: one capti
 # as weak were 6-9-word slogans or side facts, 3 of them followed by a named stranger ("Lena stands..."); the 18
 # approved or posted ones ran 5-18 words (median 10) and named the topic's own object and what it quietly does to you.
 HOOK_WORDS = (7, 16)                                           # the check; the prompt asks for 8-16
-HOOK_RULE = ("Sentence 1 is the hook, 8 to 16 words: name the topic's own everyday object and what it quietly does to the viewer, "
+HOOK_RULE = ("Sentence 1 is the hook, 8 to 16 words (10 to 13 is best): name the topic's own everyday object and what it does "
+             "to the viewer without them noticing, in your own fresh verb, "
              "or the number the trick itself earns or costs. Never a slogan or riddle of a few words, never a side fact from the "
              "topic's background, never a question, Did you know, Imagine or Today. Sentences 2 and 3 put the viewer inside it "
              "as 'you', or give the real study, date or number behind it; never open on a named stranger.")
