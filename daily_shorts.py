@@ -46,8 +46,7 @@ OLD_SCRIPT_RULES = (
 # note) can never drop them; stock_script_problem checks the reply against them.
 STOCK_RULES = (
     "These rules come first and override any style note below. Write 195 to 210 words, about 60 to 65 seconds spoken. "
-    "Sentence 1 is the hook: 10 words or fewer, a surprising true claim, number or result stated as fact; no greeting, "
-    "no question, never 'Did you know', 'Imagine', 'Today' or 'In this video'. Put a real number, name or date in the "
+    + sc.HOOK_RULE + " No greeting, never 'In this video'. Put a real number, name or date in the "
     "first two sentences. No sentence over 18 words. Include one line of your own analysis, why it matters or what it "
     "means for the viewer, not a description of the pictures. Every fact must be true and checkable; never exaggerate. "
     "The last sentence echoes the hook's key word so the replay flows on; never ask to subscribe, like, follow or "
@@ -1772,7 +1771,9 @@ def self_test():
             + "Every shopper walks past forty shelves of snacks to reach it, and many buy one. " * 13
             + "That walk is why the milk stays at the back.")
     assert STOCK_WORDS[0] <= sc.words(good) <= STOCK_WORDS[1] and stock_script_problem(good) == ""
-    for bad, avoid, why in (("Stores always hide the cheapest milk at the very far back. " + good.split(". ", 1)[1], (), "hook"),
+    rest = good.split(". ", 1)[1]
+    for bad, avoid, why in (("Stores always hide the cheapest milk at the very far back of every big supermarket in town. " + rest, (), "hook"),
+                            ("Milk hides at the back. " + rest, (), "hook"),                # a 5-word slogan: the hooks the owner rejected
                             (good + " Subscribe for more.", (), "call to action"), ("Short. " * 10, (), "words"),
                             (good, ["stores hide the cheapest milk"], "first five words"),
                             (good.replace("many buy one.", "many of them buy a bag or two.", 1), (), "18 words")):

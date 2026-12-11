@@ -166,6 +166,14 @@ def clip(text, n):
 HOOK_OPENERS = re.compile(r"(?i)\s*(did you know|have you ever|imagine|in this video|today|let'?s|let us|meet|here is|welcome)\b")
 CTA = re.compile(r"(?i)\b(subscribe|follow (us|me|for)|comments?|thanks for watching|let (us|me) know)\b")
 MAX_SENTENCE = 18                                             # words: one caption each
+# The hook every Short maker asks for. From the owner's verdicts (2026-12-11, logs/hook_table.py): all 6 hooks rejected
+# as weak were 6-9-word slogans or side facts, 3 of them followed by a named stranger ("Lena stands..."); the 18
+# approved or posted ones ran 5-18 words (median 10) and named the topic's own object and what it quietly does to you.
+HOOK_WORDS = (7, 16)                                           # the check; the prompt asks for 8-16
+HOOK_RULE = ("Sentence 1 is the hook, 8 to 16 words: name the topic's own everyday object and what it quietly does to the viewer, "
+             "or the number the trick itself earns or costs. Never a slogan or riddle of a few words, never a side fact from the "
+             "topic's background, never a question, Did you know, Imagine or Today. Sentences 2 and 3 put the viewer inside it "
+             "as 'you', or give the real study, date or number behind it; never open on a named stranger.")
 
 
 def sentences(text):
@@ -181,8 +189,9 @@ def narration_problem(text, avoid=()):
     """A Short's narration against the playbook (hook, sentence length, ending, variation): what to fix, or ""."""
     ss = sentences(text)
     first = ss[0] if ss else ""
-    if words(first) > 10 or first.rstrip().endswith("?") or HOOK_OPENERS.match(first):
-        return "the hook (the first sentence) must be 10 words or fewer and a plain statement, not a question, Did you know, Imagine or Today"
+    if not HOOK_WORDS[0] <= words(first) <= HOOK_WORDS[1] or first.rstrip().endswith("?") or HOOK_OPENERS.match(first):
+        return (f"the hook (the first sentence) must be {HOOK_WORDS[0] + 1} to {HOOK_WORDS[1]} words, naming the topic's object "
+                "and what it does to the viewer, and a plain statement, not a question, Did you know, Imagine or Today")
     long = next((x for x in ss if words(x) > MAX_SENTENCE), None)
     if long:
         return f"every sentence must be {MAX_SENTENCE} words or fewer (one caption each); this one has {words(long)}: {long[:80]}"

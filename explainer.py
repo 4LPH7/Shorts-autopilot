@@ -107,9 +107,10 @@ def word_range(seconds, fmt):
     return int(want * 0.75), int(want * 1.25)
 
 
-HOOKS = ("a concrete-object paradox (an everyday object doing the opposite of what it seems)", "a number shock (one real, surprising number)",
+HOOKS = ("a concrete-object paradox (the topic's everyday object doing the opposite of what it seems, to the viewer)",
+         "a number shock (the one real number the trick itself earns or costs, never a side fact)",
          "a before/after (the same thing, two states, one change)", "a wrong common belief stated plainly, then contradicted by the next line",
-         "a hidden-object reveal (the thing in plain sight that is doing the work)")
+         "a hidden-object reveal (the thing in plain sight that is doing the work on the viewer)")
 
 
 def script_prompt(topic, seconds, fmt, lessons="", avoid=()):
@@ -124,8 +125,8 @@ def script_prompt(topic, seconds, fmt, lessons="", avoid=()):
     arch = HOOKS[(zlib.crc32(str(topic).encode("utf-8")) + len(avoid)) % len(HOOKS)]     # varies by topic and by recent Shorts
     tall = f"""
 - A Short is won or lost in its first 3 seconds, and it has no thumbnail: the hook IS the thumbnail; the first scene's picture already shows the strange thing, moving.
-1. Sentence 1 is the hook, built as {arch}: 6-10 words, no question, no setup, no "Did you know", "Imagine" or "Today".
-2. Then 1-2 lines of concrete setting in present tense: a named everyday person, a time, a price or a number.
+1. {sc.HOOK_RULE} Build it as {arch}.
+2. Then 1-2 lines of concrete setting in present tense, in second person ('you'): a time, a price or a number.
 3. Escalate in 3-4 short beats where the stakes climb.
 4. Then explain the one real mechanism through an everyday comparison the viewer has lived; no stock phrases for the turn.
 5. End on an ironic payoff that echoes the hook's key word; the video ends on the last word. No intro, no outro, no call to action.
@@ -743,7 +744,7 @@ def main(args):
 def self_test():
     import tempfile
     beat = {"text": "This armored fish ruled the seas three hundred sixty million years ago.", "cam": "wide"}       # 12 words
-    hook = "This armored fish had no teeth. It ruled the seas for three hundred sixty million years."               # a 5-word hook, 17 words
+    hook = "This armored fish had no teeth at all, yet it ate sharks. It ruled the seas."                          # an 11-word hook, 15 words
     raw = {"title": "The fish with no teeth", "style": "flat vector, teal ocean", "narrator": {"voice": "deep"}, "tags": ["fish", 2],
            "claims": [{"claim": "Dunkleosteus lived about 360 million years ago", "check": True}, {"claim": ""}],
            "scenes": [{"title": f"S{i}", "art": "A huge armored fish gliding over a reef",

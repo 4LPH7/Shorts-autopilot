@@ -129,8 +129,8 @@ animated stick figures, props and charts on a dark background. One narrator. Ori
 Topic: {topic}
 {lessons}
 Rules:
-- {min_scenes(seconds)} to {max_scenes(seconds)} scenes, each one sentence or two. Scene 1 hooks: its first sentence has 10 words or fewer and names a concrete
-  object or a number; never a question, never 'X is not Y', never Did you know, Imagine or Today. The last scene pays off
+- {min_scenes(seconds)} to {max_scenes(seconds)} scenes, each one sentence or two. Scene 1 hooks. {sc.HOOK_RULE}
+  Never 'X is not Y'. The last scene pays off
   the hook and calls back its object, and its last sentence leads straight back into the first, so the Short loops when
   it replays. No sentence over 18 words. No call to action.{recent}
 - Never say the structure out loud ('hook', 'hidden mechanism', 'the twist', 'payoff', 'in this video'); just tell it.
