@@ -63,7 +63,7 @@
     svg.style.cssText += `;position:absolute;left:0;top:${tall ? -H * 0.06 : 0}px;filter:grayscale(1) sepia(.85) saturate(2.2) brightness(1.12) drop-shadow(0 0 6px rgba(255,236,190,.55)) drop-shadow(0 0 22px rgba(242,193,78,.35))`;
     // No bounds-fitting here: element getBBox() ignores group transforms, so a fitted viewBox pointed at empty space and
     // the drawings vanished (2026-12-07). Their size is set in the illustrator's brief (explainer.COSMIC_STYLE) instead.
-    tl.fromTo(svg, { scale: 0.94, opacity: 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
+    tl.fromTo(svg, { scale: 0.94, opacity: S.n === 0 ? 1 : 0, transformOrigin: '50% 45%' }, { scale: 1, opacity: 1, duration: 0.7, ease: 'expo.out' }, 0);
     tl.to(svg, { y: -H * 0.012, duration: Math.max(1, S.dur), ease: 'sine.inOut' }, 0.7);
     if (!S.label) return;
     const P = pal(S), words = S.label.split(/\s+/), fs = Math.round(W * (tall ? 0.072 : 0.04));
@@ -71,7 +71,10 @@
     d.style.cssText = `position:absolute;left:${W * 0.08}px;width:${W * 0.84}px;top:${H * (tall ? 0.6 : 0.78)}px;text-align:center;${P.f}font-weight:900;font-size:${fs}px;line-height:1.08;letter-spacing:.01em;color:${P.ink};${P.shadow}`;
     d.innerHTML = words.map((w, i) => `<span style="display:inline-block;margin:0 .14em;${i === words.length - 1 && words.length > 1 ? P.mark : ''}">${esc(w)}</span>`).join('');
     host.appendChild(d);
-    [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: fs * 0.4 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, 0.35 + i * 0.09));
+    // two lines at most: the box grows down from a fixed top, and a third line ran into the caption ("...THE WHEEL", 2026-12-11)
+    let f = fs;
+    while (f > fs * 0.7 && d.offsetHeight > f * 1.08 * 2.5) { f = Math.round(f * 0.92); d.style.fontSize = `${f}px`; }
+    [...d.children].forEach((n, i) => tl.fromTo(n, { opacity: 0, y: f * 0.4 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, 0.35 + i * 0.09));
   }
   // cosmic finale: a gold particle galaxy that turns and swells under the last lines (S.finale)
   function swirl(tl, host, S, W, H) {
@@ -268,7 +271,7 @@
     });
     svg.querySelectorAll('[data-beat]').forEach((n) => {
       const line = (S.lines || [])[(parseInt(n.getAttribute('data-beat'), 10) || 1) - 1];
-      if (!line || line.t < 0.3) return;
+      if (!line || line.t < 0.3 || S.n === 0) return;      // a cosmic hook shows its whole picture from frame 0
       tl.set(n, { opacity: 0 }, 0);
       tl.to(n, { opacity: 1, duration: 0.5, ease: 'power2.out' }, line.t);
     });

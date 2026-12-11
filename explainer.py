@@ -621,7 +621,9 @@ def attach_art(scenes, folder, world, sp=None):
         if show in ("art", "draw") and not path.exists():
             show = "type"
         if look == "cosmic":
-            show = "draw" if show == "art" else show           # every line-art icon draws itself on, as it is spoken
+            # every line-art icon draws itself on, as it is spoken; the hook's is whole from frame 0 (the first frame is the
+            # thumbnail: drawn on, the hook opened on 2 s of empty sky, 2026-12-11)
+            show = "draw" if show == "art" and i else show
             S.update(n=i, finale=i == len(scenes) - 1)          # the last scene ends on the gold particle swirl
             S["events"] = [e for e in S["events"] if e["do"] != "shot"]   # one steady frame that drifts: push-ins crop the title label
             S["cover_in"] = S["cover_in"] if i == 0 else "fade"  # dips through black, never a hard cut or a slide
@@ -856,7 +858,7 @@ def self_test():
         cos = attach_art(lf_plan.plan(sp4, tm, tall=True), Path(tmp), WORLD["short"], {**sp4, "look": "cosmic"})
         assert all(S["look"] == "cosmic" and S["n"] == i for i, S in enumerate(cos)) and [S["finale"] for S in cos] == [False, False, False, True]
         assert all(S["cover_out"] == "fade" for S in cos[:-1]) and all(S["cover_in"] == "fade" for S in cos[1:])
-        assert cos[0]["show"] == "draw" and cos[2]["show"] == "chart" and cos[3]["show"] == "type"
+        assert cos[0]["show"] == "art" and cos[2]["show"] == "chart" and cos[3]["show"] == "type"
         assert not any(e["do"] == "shot" for S in cos for e in S["events"])
     assert "cosmic" in LOOKS and "NO background" in COSMIC_STYLE
     named = check_script(json.loads(json.dumps(dict(raw, scenes=[dict(raw["scenes"][0], title="Setup")] + raw["scenes"][1:]))), 50, "short")
