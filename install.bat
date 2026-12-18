@@ -1,7 +1,7 @@
 @echo off
 rem One-time setup on a new PC: installs MoneyPrinterTurbo (pinned version),
 rem writes env.bat and opens the app.
-rem Needs: git and uv (https://docs.astral.sh/uv/) on PATH.
+rem Needs: git on PATH. uv (https://docs.astral.sh/uv/) is installed here if it is missing.
 setlocal
 set "HERE=%~dp0"
 set "MPT_VERSION=v1.3.9"
@@ -13,7 +13,13 @@ echo (edit env.bat first if you want it somewhere else)
 echo.
 
 where git >nul 2>&1 || (echo git is missing. Install it from https://git-scm.com & pause & exit /b 1)
-where uv  >nul 2>&1 || (echo uv is missing. Install it: powershell -c "irm https://astral.sh/uv/install.ps1 | iex" & pause & exit /b 1)
+where uv >nul 2>&1 || (
+    echo uv is missing. Installing it from astral.sh ...
+    powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    rem The uv installer only updates PATH for new windows.
+    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+)
+where uv >nul 2>&1 || (echo uv could not be installed. Install it from https://docs.astral.sh/uv/ and run install.bat again. & pause & exit /b 1)
 
 if not exist "%MPT_DIR%\app\services\material.py" (
     echo Downloading MoneyPrinterTurbo %MPT_VERSION% ...

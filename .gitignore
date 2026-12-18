@@ -40,6 +40,12 @@ longform/_*
 graphify-out/
 /shorts-autopilot/
 
+# local tool installs (agent skills, a stray Python runtime): not part of the app
+/Python/
+/.agents/
+/skills-lock.json
+/.claude/skills/untangle-codebase/
+
 # third-party repos vendored for reference only (see vendor/SOURCES.txt)
 vendor/*
 !vendor/SOURCES.txt

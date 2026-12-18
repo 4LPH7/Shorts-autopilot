@@ -4,6 +4,14 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 
 ![Dashboard](docs/screenshot.png)
 
+## Quick start
+
+1. Install [git](https://git-scm.com) (and [Node.js 22+](https://nodejs.org) if you want long videos).
+2. `git clone https://github.com/4LPH7/Shorts-autopilot.git`, then double-click **`install.bat`** in that folder. It installs uv, Python, MoneyPrinterTurbo and the voice models (about 800 MB of models, once).
+3. The app opens: work down the **Setup** tab until every row is green, then click **Render one video now** on the Dashboard.
+
+Details are under [Install](#install).
+
 ## What it does
 
 ```
@@ -37,7 +45,7 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 | What | Why | Cost |
 |---|---|---|
 | Windows 10/11, 8 GB RAM, ~10 GB free disk | rendering | - |
-| [git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/) | the installer uses them to set up MoneyPrinterTurbo | free |
+| [git](https://git-scm.com) | the installer uses it to fetch MoneyPrinterTurbo ([uv](https://docs.astral.sh/uv/) is installed for you if missing) | free |
 | An LLM: [Claude Code](https://claude.com/claude-code) CLI (default, uses your Claude plan), or a DeepSeek / Gemini / OpenAI / OpenRouter key, or local Ollama | writes topics, scripts, search words, titles | plan or API cost |
 | [Pixabay API key](https://pixabay.com/api/docs/) | stock footage (Pexels has paused new keys) | free |
 | *Optional:* [Coverr API key](https://api.coverr.co/docs/) | a second footage source | free |
@@ -48,7 +56,7 @@ A dark-themed Windows app (CustomTkinter) that runs a faceless YouTube Shorts ch
 ## Install
 
 1. Clone this repo, for example to `D:\PROJECTS\shorts-autopilot`.
-2. *(Optional)* To keep MoneyPrinterTurbo somewhere other than `D:\MPT`, copy `env.example.bat` to `env.bat` and edit `MPT_DIR`.
+2. *(Optional)* To keep MoneyPrinterTurbo somewhere other than `D:\MPT` (or `%USERPROFILE%\MPT` on a PC without a D: drive), copy `env.example.bat` to `env.bat` and edit `MPT_DIR`.
 3. Double-click **`install.bat`**. It:
    - clones MoneyPrinterTurbo **v1.3.9** into `MPT_DIR` (skipped if it's already there)
    - installs Python 3.11 and MPT's packages with uv
