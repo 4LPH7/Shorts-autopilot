@@ -7,6 +7,7 @@ import json
 import shutil
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 
 EDGE_FALLBACK = "en-US-AndrewNeural"      # MPT speaks Microsoft Edge voices only; a Gemini name like Charon fails
@@ -14,6 +15,15 @@ EDGE_FALLBACK = "en-US-AndrewNeural"      # MPT speaks Microsoft Edge voices onl
 
 def mpt_voice(name):
     return name if "Neural" in str(name) else EDGE_FALLBACK
+
+
+def mpt_song(M, track_path):
+    """A copy of an approved track inside MPT's resource/songs: MPT 1.3.13 refuses music from any other folder."""
+    songs = Path(M.config.root_dir) / "resource" / "songs"
+    songs.mkdir(parents=True, exist_ok=True)
+    dest = songs / f"autopilot-{Path(track_path).name}"
+    shutil.copyfile(track_path, dest)
+    return dest
 
 
 def params(M, s, topic, script, music=None):
@@ -39,7 +49,8 @@ def render(M, s, ds):
     track = ds.choose_track(s, ds.usable_tracks(), ask_llm, topic, script, ds.recent_tracks())
     print("Music:", track or "none (voice only)")
 
-    result = M.tm.start(str(uuid.uuid4()), params(M, s, topic, script, ds.SAFE_MUSIC / track if track else None))
+    music = mpt_song(M, ds.SAFE_MUSIC / track) if track else None
+    result = M.tm.start(str(uuid.uuid4()), params(M, s, topic, script, music))
     videos = (result or {}).get("videos") or []
     if not videos:
         raise RuntimeError("MoneyPrinterTurbo made no video")
@@ -84,6 +95,12 @@ def self_test():
     p = params(M, s, "t", "words", "C:/m/track.mp3")
     assert p["bgm_type"] == "custom" and p["bgm_file"].endswith("track.mp3")     # never MPT's random songs
     assert params(M, {**s, "voice": "Charon"}, "t", "w")["voice_name"] == EDGE_FALLBACK and p["voice_name"] == s["voice"]
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        src = Path(t) / "track.mp3"
+        src.write_bytes(b"x")
+        got = mpt_song(NS(config=NS(root_dir=t)), src)
+        assert got == Path(t) / "resource" / "songs" / "autopilot-track.mp3" and got.read_bytes() == b"x"
     print("mpt_maker self-test passed")
 
 
