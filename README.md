@@ -228,6 +228,12 @@ The stickman look (`stickman.py`, `stick_templates.py`) runs Stickman Kino from 
 
 Kino runs with `TMP` set to `work/kino-tmp` on this drive. HyperFrames writes about 11 GB of frames for a 40 s Short at 30 fps, and about twice that at the 60 fps Shorts now use. `GEMINI_API_KEY` is removed from Kino's environment, because HyperFrames' `snapshot` uploads frames to Gemini when that key is set.
 
+## MoneyPrinterTurbo Shorts and updates
+
+- **Plain MoneyPrinterTurbo Short** (`mpt_maker.py`): MoneyPrinterTurbo makes the whole video its own way: Pixabay clips, an Edge voice and its captions. Start one with **MoneyPrinterTurbo Short** on the Dashboard, `run_daily.bat --render --maker mpt`, or make it the default under **Settings → Short maker**. The app still picks the topic, writes the script with the playbook prompt, uses approved music only (never MPT's random songs), matches loudness, runs the quality checks and puts it in Review. MPT can only speak Edge voices, so a Gemini voice in Settings (such as Charon) is replaced by `en-US-AndrewNeural`. If it fails, a stock Short is made instead.
+- **Updating MoneyPrinterTurbo** (Setup → MoneyPrinterTurbo, `mpt_update.py`): **Check for a new version** asks GitHub for the latest release. **Install and test** installs it beside the folder in use (for example `D:\MPT-v1.3.13`), copies `config.toml` and runs the full check against it. **Switch to it** appears only when that check passes and changes `MPT_DIR` in `env.bat`. To go back, browse to the old folder and click **Save**. Your old folder is never changed. A local edit you made to MPT's own files is not carried over.
+- From a terminal: `python mpt_update.py latest`, `python mpt_update.py install D:\MPT [tag]`, `python mpt_update.py test D:\MPT-v1.3.13`.
+
 ## Files and folders
 
 ```

@@ -136,7 +136,7 @@ VOICE_ENGINES = ("edge", "kokoro", "mpt", "gemini", "elevenlabs", "minimax")
 SFX_LEVELS = ("off", "subtle", "full")
 MOTION_LEVELS = ("off", "subtle", "dynamic")
 LOOKS = ("clean", "cinematic", "warm")
-SHORT_MAKERS = ("stock", "ai")
+SHORT_MAKERS = ("stock", "ai", "mpt")          # mpt = plain MoneyPrinterTurbo video (mpt_maker.py)
 SHORT_LOOKS = ("collage", "cosmic", "stickman")       # stickman: stickman.py, drawn by Stickman Kino
 LONG_MAKERS = ("stickman", "explainer")             # stickman: stickman_long.py (Kino, 16:9); explainer: explainer.py long
 OLD_MAKERS = {"footage": "stock", "explainer": "ai", "story": "ai", "alternate": "ai"}   # values saved before the switch
@@ -1628,6 +1628,15 @@ def make_short(M, s, record):
                 record["errors"].append("the AI Short stopped; a stock Short was made instead")
                 record["maker"] = "stock"
                 record["rendered"] = render_one(M, s).name
+        elif record["maker"] == "mpt":                  # MoneyPrinterTurbo makes it its own way; a stock Short if it fails
+            try:
+                import mpt_maker
+                record["rendered"] = mpt_maker.render(M, s, sys.modules[__name__]).name
+            except Exception as err:
+                record["errors"].append(f"mpt: {type(err).__name__}: {err}; a stock Short was made instead")
+                print(f"MPT SHORT FAILED: {type(err).__name__}: {err}")
+                record["maker"] = "stock"
+                record["rendered"] = render_one(M, s).name
         else:
             record["rendered"] = render_one(M, s).name
     except Exception as e:
@@ -1728,8 +1737,11 @@ def doctor():
                 "privacy": svc.youtube_privacy_status}
 
     def voices_check():
-        from app.services import voice
-        return {"ok": True, "en_US": voice.get_all_azure_voices(["en-US"])}
+        try:                                       # MPT 1.3.13 moved the voice list into app.providers.tts
+            from app.providers.tts.azure import get_all_azure_voices
+        except ImportError:
+            from app.services.voice import get_all_azure_voices
+        return {"ok": True, "en_US": get_all_azure_voices(["en-US"])}
 
     def kino_check():                          # Stickman Kino, its two local patches, and room for its frames
         import stickman
@@ -2245,6 +2257,17 @@ def self_test():
                     make_short(None, {**DEFAULTS, "short_maker": maker}, rec)
                     assert calls == want and rec["maker"] == made and rec["rendered"] == "s1.mp4", (maker, calls, rec)
                     assert bool(rec["errors"]) == (maker == "ai"), rec
+                real_mpt = sys.modules.get("mpt_maker")
+                for fake, made, rendered in ((lambda M, s, ds: Path("m1.mp4"), "mpt", "m1.mp4"),
+                                             (lambda M, s, ds: 1 / 0, "stock", "s1.mp4")):   # a failed MPT Short becomes stock
+                    sys.modules["mpt_maker"] = NS(render=fake)
+                    rec = {"errors": []}
+                    make_short(None, {**DEFAULTS, "short_maker": "mpt"}, rec)
+                    assert rec["maker"] == made and rec["rendered"] == rendered and bool(rec["errors"]) == (made == "stock"), rec
+                if real_mpt is None:
+                    sys.modules.pop("mpt_maker", None)
+                else:
+                    sys.modules["mpt_maker"] = real_mpt
             finally:
                 globals()["render_one"] = real_render
                 if real_explainer is None:
@@ -2264,6 +2287,8 @@ def self_test():
     stickman.self_test()                          # runs stick_templates.self_test() first
     import stickman_long
     stickman_long.self_test()
+    import mpt_maker
+    mpt_maker.self_test()
     print("self-test passed")
 
 
@@ -2417,7 +2442,7 @@ def run_command(args):
                 i = args.index("--remix")
                 remix_music(load_mpt(), args[i + 1], None if args[i + 2] == "none" else args[i + 2])
                 return 0
-            maker = args[args.index("--maker") + 1] if "--maker" in args and args.index("--maker") + 1 < len(args) else None   # --render --maker stock|ai
+            maker = args[args.index("--maker") + 1] if "--maker" in args and args.index("--maker") + 1 < len(args) else None   # --render --maker stock|ai|mpt
             return run(mode, maker)
     except AlreadyRunning:
         print("Another run is in progress; skipping this one.")

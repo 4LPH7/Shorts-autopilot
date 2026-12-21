@@ -35,6 +35,7 @@ import clipper_page  # noqa: E402
 import genmedia  # noqa: E402
 import explainer_page  # noqa: E402
 import longform_page  # noqa: E402
+import mpt_update  # noqa: E402
 
 TASK = "MPT Daily Shorts"
 RUN_BAT = HERE / "run_daily.bat"
@@ -59,7 +60,8 @@ VOICE_CHOICES = {"edge": ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilin
                             "bf_emma", "bm_george"], "mpt": [],
                  "gemini": [f"{v}" for v in genmedia.GEMINI_VOICES], "elevenlabs": list(genmedia.ELEVEN_VOICES),
                  "minimax": list(genmedia.MINIMAX_VOICES)}
-MAKER_LABELS = {"ai": "AI Short (Claude writes and draws it)", "stock": "Stock footage Short (clips)"}
+MAKER_LABELS = {"ai": "AI Short (Claude writes and draws it)", "stock": "Stock footage Short (clips)",
+                "mpt": "Plain MoneyPrinterTurbo Short"}
 SHORT_LOOK_LABELS = {"collage": "Paper collage", "cosmic": "Cosmic gold line art", "stickman": "Stick figures (Stickman Kino)"}
 UPLOAD_STEPS = (
     ("Open YouTube and copy the title",
@@ -508,6 +510,8 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
             ("Dry run", self.dry_run, "ghost"),
             ("Render one video", lambda: self.start_run(["--render"], "Render"), "secondary"),
             ("Animated story Short", self.story_short, "secondary"),
+            ("MoneyPrinterTurbo Short", lambda: self.start_run(["--render", "--maker", "mpt"], "MoneyPrinterTurbo Short"),
+             "secondary"),
             ("Run now", self.run_now, "primary")])
 
         stats = ctk.CTkFrame(p, fg_color="transparent")
@@ -1544,7 +1548,8 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         field(f, 7, "Upload mode", option(f, self.sv["upload_mode"], list(UPLOAD_LABELS.values()), 260),
               "Automatic switches to manual by itself when the free uploads run out.")
         field(f, 8, "Short maker", option(f, self.sv["short_maker"], list(MAKER_LABELS.values()), 260),
-              "Scheduled runs and Render one video make this. If the AI Short fails, a stock Short is made instead.")
+              "Scheduled runs and Render one video make this. If the AI or MoneyPrinterTurbo Short fails, "
+              "a stock Short is made instead.")
         field(f, 9, "AI look", option(f, self.sv["short_look"], list(SHORT_LOOK_LABELS.values()), 260))
         field(f, 10, "Long video maker", option(f, self.sv["long_maker"], [longform_page.MAKERS[k] for k in eng.LONG_MAKERS], 260),
               "Preselected in New film on the Long video page.")
@@ -1726,6 +1731,13 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         entry(f, self.mpt_var, 360).pack(side="left")
         button(f, "Browse", self.browse_mpt, "ghost").pack(side="left", padx=6)
         button(f, "Save", self.save_mpt, "secondary").pack(side="left")
+        f = line(cell)                                   # a newer MPT is installed beside this one and tested first
+        self.mpt_version = label(f, "Version: checking...", 12, C["muted"])
+        self.mpt_version.pack(side="left")
+        button(f, "Check for a new version", self.mpt_check, "ghost").pack(side="left", padx=6)
+        self.mpt_install_btn = button(f, "Install and test", self.mpt_install, "secondary")
+        self.mpt_switch_btn = button(f, "Switch to it", self.mpt_switch, "primary")
+        self.mpt_new = None                              # (tag, folder, passed test)
 
         cell = row("llm", "Script writer")
         f = line(cell)
@@ -1796,6 +1808,9 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
         py_ok = (mpt / ".venv" / "Scripts" / "python.exe").exists()
         self.set_row("mpt", py_ok, f"Installed in {mpt}." if py_ok else
                      f"No MPT Python in {mpt}. Run install.bat, or browse to your MPT folder.")
+        if self.mpt_new is None:                          # an update in progress keeps its own message
+            self.bg(lambda: mpt_update.installed_version(mpt),
+                    lambda v: self.mpt_version.configure(text=f"Version: {v if isinstance(v, str) else 'unknown'}"))
         try:
             app_cfg = read_mpt_config().get("app", {})
         except Exception as e:
@@ -1901,6 +1916,71 @@ class App(longform_page.LongVideoPage, explainer_page.ExplainerPage, clipper_pag
             return
         set_mpt_dir(path)
         self.refresh_all()
+
+    # MoneyPrinterTurbo updates: install beside the current folder, run the full check on it, then switch.
+    def mpt_check(self):
+        self.mpt_version.configure(text="Version: asking GitHub...")
+        cur = mpt_dir()
+        self.bg(lambda: (mpt_update.installed_version(cur), mpt_update.latest_version(), cur), self.on_mpt_check)
+
+    def on_mpt_check(self, result):
+        self.mpt_install_btn.pack_forget()
+        self.mpt_switch_btn.pack_forget()
+        if isinstance(result, Exception):
+            self.mpt_version.configure(text=f"Version check failed: {str(result)[:80]}")
+            return
+        have, latest, cur = result
+        if have.split("-")[0] == latest:
+            self.mpt_version.configure(text=f"Version {have}: the newest.")
+            return
+        self.mpt_new = (latest, mpt_update.target_dir(cur, latest), False)
+        self.mpt_version.configure(text=f"Version {have}; {latest} is out.")
+        self.mpt_install_btn.pack(side="left")
+
+    def mpt_install(self):
+        if self.busy():
+            messagebox.showinfo("Busy", "A run is in progress. Install the update when it has finished.")
+            return
+        tag, folder, _ = self.mpt_new
+        if not messagebox.askyesno("Install MoneyPrinterTurbo " + tag,
+                                   f"Install {tag} into {folder} and test it? The folder in use ({mpt_dir()}) is not "
+                                   "changed, and nothing switches until you click Switch to it. Takes several minutes."):
+            return
+        self.mpt_install_btn.pack_forget()
+        self.mpt_version.configure(text=f"Installing {tag}... (several minutes)")
+        cur = mpt_dir()
+
+        def work():
+            new = mpt_update.install(cur, tag, log=lambda m: None)
+            return new, *mpt_update.test(new)
+        self.bg(work, self.on_mpt_install)
+
+    def on_mpt_install(self, result):
+        tag = self.mpt_new[0]
+        if isinstance(result, Exception):
+            self.mpt_version.configure(text=f"Install of {tag} failed: {str(result)[:120]}")
+            self.mpt_install_btn.pack(side="left")
+            return
+        new, ok, report = result
+        self.mpt_new = (tag, new, ok)
+        if ok:
+            self.mpt_version.configure(text=f"{tag} installed and its full check passed.")
+            self.mpt_switch_btn.pack(side="left")
+        else:
+            bad = [k for k in ("mpt", "llm") if not (report.get(k) or {}).get("ok")] or ["the check"]
+            self.mpt_version.configure(text=f"{tag} installed, but {', '.join(bad)} failed. Not switched.")
+
+    def mpt_switch(self):
+        tag, new, ok = self.mpt_new
+        old = mpt_dir()
+        if not ok or self.busy():
+            return
+        if messagebox.askyesno("Switch MoneyPrinterTurbo", f"Use {tag} in {new} from now on? Scheduled runs use it too. "
+                               f"To go back, browse to {old} above and click Save."):
+            set_mpt_dir(new)
+            self.mpt_switch_btn.pack_forget()
+            self.refresh_all()
+            self.mpt_check()
 
     def save_llm(self):
         provider = self.llm_var.get().strip()
